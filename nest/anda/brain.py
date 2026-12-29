@@ -92,8 +92,9 @@ Write one general, reusable skill that answers the request.
   Also return the raw result in a field called "value", so the test can check it.
   It must really answer the request: refusing it, or limiting the input, counts as a failure.
 - test_py defines at least one function test_something(run). run is passed in, so never import it.
-  Call it with a small, quick input and assert only on a result you are certain about, such as the
-  first few values worked out by hand. Put what you got in the message: assert got == 6, got.
+  Use only the one to three smallest inputs, whose results you can work out step by step from the
+  request itself. Never assert a value you only remember: a wrong test hurts you as much as wrong
+  code. Put what you got in the message: assert got == 1, got.
   Check "value", never the wording of "answer". For live web data, assert only on its type.
 - input_json is the real input for this request, as a JSON object string. Copy every number, name and
   date from the request in full. It is never a small example: those belong only in test_py.
@@ -126,9 +127,9 @@ def learn(request, plan, outcome, cause, lessons=()):
 An attempt failed. Find what in the code most likely caused it, then write its lesson.
 - what_failed: one short first-person sentence naming the exact thing in the code that caused it.
 - next_time: one short sentence naming one concrete replacement that still gives an exact, correct
-  answer. It must not contain what failed, or anything an earlier lesson says failed. It must cope
-  with the full-size input in both memory and time: a database or file lookup on every step is far
-  slower than memory, so if memory ran out, prefer a more compact way to hold the same facts.
+  answer. It must not contain what failed, or anything an earlier lesson says failed. It must be
+  quick enough at full size. Work repeated thousands of times or more must stay in memory: never
+  suggest a database, file or website for it, only a more compact way to hold the same facts.
 Example: "Loading the whole CSV into memory crashed me." and "Read it line by line."
 - epitaph: under 12 words, dry and funny, for this life's tombstone, about this exact mistake.
 Every field is a complete sentence with a full stop. Never vague advice like "be careful". Use only

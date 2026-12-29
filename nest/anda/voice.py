@@ -1,4 +1,5 @@
 """Anda's ears and voice: recorded speech in, short spoken replies out, through Deepgram."""
+import hashlib
 import json
 import urllib.error
 import urllib.request
@@ -31,11 +32,12 @@ def hear(audio, content_type):
     return json.loads(reply)["results"]["channels"][0]["alternatives"][0]["transcript"].strip()
 
 
-def speak(ask_id, text):
-    """Say a reply out loud. Each reply is made once and kept."""
+def speak(text):
+    """Say a reply out loud. Each sentence is paid for once, then kept."""
+    text = text[:MAX_SPOKEN]
     VOICES.mkdir(parents=True, exist_ok=True)
-    path = VOICES / f"{ask_id}.mp3"
+    path = VOICES / f"{hashlib.sha256(text.encode()).hexdigest()[:24]}.mp3"
     if not path.exists():
         path.write_bytes(_deepgram("/v1/speak", {"model": CONFIG["voice_model"]},
-                                   json.dumps({"text": text[:MAX_SPOKEN]}).encode(), "application/json"))
+                                   json.dumps({"text": text}).encode(), "application/json"))
     return path

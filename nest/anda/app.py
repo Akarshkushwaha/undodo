@@ -101,7 +101,7 @@ def get_voice(ask_id: int):
         raise HTTPException(404)
     guard.limit("voice", 20, 60)
     try:
-        return FileResponse(voice.speak(ask_id, found["answer"]), media_type="audio/mpeg")
+        return FileResponse(voice.speak(found["answer"]), media_type="audio/mpeg")
     except RuntimeError as error:
         raise HTTPException(502, f"I've lost my voice. {error}")
 
