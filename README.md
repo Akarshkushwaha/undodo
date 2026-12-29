@@ -1,0 +1,159 @@
+<p align="center"><img src="nest/web/undodo.svg" width="120" alt="Undodo's logo: an undo arrow that ends in a dodo's beak"></p>
+
+# Undodo
+
+**An AI dodo that builds its own skills, goes extinct when it messes up, hits undo, and remembers why.**
+
+<!-- DEMO-LINK -->
+
+![Undodo hatches, grows a skill, runs out of memory, dies, is restored and gets the answer right](docs/demo.gif)
+
+Undodo starts as an egg that can do nothing. Ask it for something and it writes a skill in Python, tests it and runs it inside its own body. If the skill works, Undodo grows a body part. If the skill kills it, Undodo really dies: the Linux kernel ends the process, the body fails its health check, and a [Fly.io Sprite](https://fly.io/sprites) checkpoint brings it back.
+
+The body forgets. The memory doesn't. Every death leaves a lesson in Pinecone, outside the body, and the next life reads it before trying again.
+
+Every skill and lesson is also knitted into a patch, from its own words, and sewn onto its tummy. The wiser it gets, the uglier it gets.
+
+Built for [Fly.io Hack-mas 2026](https://fly.io/hackmas).
+
+## How it works
+
+1. **Hear.** You type or talk. Deepgram turns speech into text.
+2. **Route.** If a skill it already has can answer, it takes a checkpoint and runs that one. Nothing new grows, but an old skill can still kill it.
+3. **Remember.** It searches Pinecone for lessons from past lives on anything similar.
+4. **Plan.** A model on Groq writes a small skill and a test. If a past life died on something similar, it must first name what failed and what it will use instead.
+5. **Write a diary, then checkpoint.** It saves what it is about to try in Pinecone, then checkpoints the body. The diary comes first so a crash can't erase it.
+6. **Install, test, run.** After every step the nest asks the body for its health.
+7. **One of three things happens.**
+
+| What happened | How we know | What follows |
+| --- | --- | --- |
+| **It worked** | The body is healthy and the answer matches the question asked | A body part grows and the lesson is saved |
+| **It got hurt** | The skill failed, but the body is still healthy | A lesson is saved and it tries again, up to 3 times in one life |
+| **It died** | The body failed its health check | The cause is read from systemd, a lesson is written, the body is restored from the checkpoint and a tombstone goes up. It gives up after 3 deaths on one request |
+
+No death is staged. A tombstone is only written after a failed health check and a completed restore. No answer is staged either: a skill with its own answer written into the code is rejected.
+
+Each kind of skill grows a different part: **eyes** read the web, **arms** work with files, the **antenna** is for alerts, **ears** for anything about sound, the **tail** for numbers and **wings** for automation. Until it learns to read the web, it is blind.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  you([You]) -->|text or voice| nest
+
+  subgraph fly [Fly.io]
+    subgraph nest [undodo-nest: the mind]
+      api[Web page and API] --- loop[Life loop] --- book[(SQLite notebook)]
+    end
+    subgraph body [undodo-body: treated as hostile]
+      launcher[Launcher: writes the autopsy] --> server[Skill server: 256 MB, 20 s]
+    end
+    gate{{Connector gateway: holds the API keys}}
+    nest -->|"service grants: skills, exec, checkpoint, restore"| body
+    nest --> gate
+  end
+
+  gate --> groq[Groq: writes and checks skills]
+  gate --> pinecone[Pinecone: lessons]
+  gate --> deepgram[Deepgram: ears and voice]
+  body -->|read-only, 5 allowed sites| web[(Public web data)]
+```
+
+| Folder | What is in it |
+| --- | --- |
+| `nest/undodo/` | The mind. `life.py` is the main loop, `brain.py` holds the prompts, `memory.py` talks to Pinecone, `body.py` runs checkpoints and restores, `guard.py` decides who may do what |
+| `nest/web/` | The page. `dodo.js` builds the 3D dodo in code, `fabric.js` sews the quilt, `knit.js` turns words into stitches |
+| `body/` | The skill server, its launcher and its network policy |
+| `scripts/` | Setup and deploy |
+
+## Why it needs Sprites
+
+Undodo would not work as an ordinary web app.
+
+- **Undo is real.** A checkpoint saves the whole disk before each risk. A restore replaces a dead body with the one from a moment earlier. In testing, a save took 0.3 to 0.8 seconds and a restore about 2 to 2.5.
+- **Somewhere safe to die.** AI-written code runs in a Sprite of its own, so the worst it can destroy is itself. The nest keeps running and tells the story.
+- **Grants instead of passwords.** The nest may use the body's skill server and its checkpoints through service grants. The body has no grants, so it can't call back.
+- **Keys that never touch the code.** Connectors add the API keys at the gateway. Neither Sprite ever holds one.
+- **It sleeps.** Both Sprites pause when nobody is around, and the page closes its live stream after 5 quiet minutes so that they can.
+
+## Connectors
+
+Only the nest can use these. Each one is limited to Sprites whose name starts with `undodo-nest` and that carry the label `nest`.
+
+| Connector | Used for |
+| --- | --- |
+| **Groq** (Custom API) | `gpt-oss-120b` writes skills and lessons, with `gpt-oss-20b` and `qwen3.8-27b` as backups. `gpt-oss-20b` also picks existing skills and checks that the answer fits the question |
+| **Pinecone** | Stores one record per attempt and finds related lessons by meaning. Pinecone makes the embeddings itself |
+| **Deepgram** | `nova-3` for listening, `aura-2-luna-en` for speaking |
+
+## Set it up from zero
+
+You need a [Fly.io](https://fly.io) account with Sprites 2, the [`fly` command](https://fly.io/docs/flyctl/install/), and free API keys from [Groq](https://console.groq.com/keys), [Pinecone](https://app.pinecone.io) and [Deepgram](https://console.deepgram.com). Two Sprites fit in Fly.io's Free plan.
+
+Replace `personal` with your organization's name if you use another one.
+
+1. Log in and create both Sprites, their spend limits and the grants:
+
+   ```sh
+   fly auth login
+   scripts/setup.sh personal
+   ```
+
+2. In the Fly.io dashboard, open **Sprites → Connectors** and add three. Paste each key there and nowhere else.
+
+   | Provider | Settings |
+   | --- | --- |
+   | Custom API | Name `groq`, base URL `https://api.groq.com/openai/v1`, token in the header with the prefix `Bearer` |
+   | Pinecone | Your API key |
+   | Deepgram | Your API key |
+
+   On each one, set **Name Prefix** to `undodo-nest` and **Sprite Labels** to `nest`. Leave **Allow all sprites** off.
+
+3. Install the body, then the nest. The nest creates its Pinecone index the first time it starts.
+
+   ```sh
+   scripts/deploy_body.sh personal
+   scripts/deploy_nest.sh personal
+   ```
+
+4. Choose the keeper's passcode. Without one, nobody can ask for new skills.
+
+   ```sh
+   scripts/set_passcode.sh personal
+   ```
+
+5. Find the address with `fly sprites url -s undodo-nest`. It is private until you decide otherwise:
+
+   ```sh
+   fly sprites config update undodo-nest --url-auth public
+   ```
+
+To start again from an egg, run `python3 reset_to_egg.py --yes` in `/home/sprite/undodo` on the nest. That erases every lesson, skill and life for good.
+
+## Safety choices
+
+The body runs code that an AI wrote a second ago, so nothing in it is trusted.
+
+- **No secrets in the body.** It has no connectors, grants or keys. Its access to the Sprite's own control API is blocked by folder, by address and by socket type, because the Sprite makes a new control socket each time it wakes.
+- **Five websites, read-only.** The network policy allows `GET` and `HEAD` to Wikipedia, Open-Meteo (two addresses), Hacker News and Frankfurter. Nothing else is reachable, including private addresses.
+- **Hard limits.** 256 MB of memory, no swap, 20 seconds, 64 processes, 50 MB per file and 20,000 characters of output. The disk is read-only except for its own folder.
+- **It can't act on the outside world.** It can't send messages, log in, buy or delete anything.
+- **Data is not instructions.** Web pages, past lessons and requests are marked as data in every prompt, and the page shows them as plain text.
+- **Visitors only watch.** They can open the graveyard and re-run a finished skill with its original input, 6 times a minute in total. New skills need the passcode, which is stored only as a hash.
+- **Spend limits** on both Sprites.
+
+## Known limits
+
+- **It can be wrong.** Undodo checks that an answer fits the question, not that it is true. During testing it once gave a confident wrong answer that its own small test had missed. It must now compare calculations with a second, simpler method, which makes this less likely but not impossible.
+- **The deadly demo question is chosen because it is risky.** The 10,000,000th term of the Recamán sequence needs more memory than the body has if you solve it the obvious way. Undodo isn't told that. Its prompt says only that nobody has told it what its body can survive. The prompts do contain general advice, such as preferring compact in-memory structures when it writes a lesson.
+- **It doesn't always recover.** Some runs die twice, and some give up.
+- **Free Groq limits** are 100 requests a day for each model. When they run out it can't learn anything new. Re-running finished skills doesn't use Groq.
+- **One request at a time.** Everyone watches the same dodo.
+- **Skills use Python's standard library only.**
+- **Speech recognition** mishears unusual words such as "Recamán".
+- **The big dodo needs WebGL.** Without it the page still works, but shows only the logo.
+
+## Licence
+
+[MIT](LICENSE). The fonts, Caprasimo and Atkinson Hyperlegible, are under the [SIL Open Font License](nest/web/fonts), and [Three.js](nest/web/vendor/three-LICENSE.txt) is MIT.

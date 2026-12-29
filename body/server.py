@@ -15,8 +15,8 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-SKILLS = Path(os.environ.get("ANDA_SKILLS", "/srv/anda/skills"))
-TIME_LIMIT = float(os.environ.get("ANDA_TIME_LIMIT", "20"))
+SKILLS = Path(os.environ.get("UNDODO_SKILLS", "/srv/undodo/skills"))
+TIME_LIMIT = float(os.environ.get("UNDODO_TIME_LIMIT", "20"))
 MAX_REQUEST = 200_000
 MAX_OUTPUT = 20_000
 NAME = re.compile(r"^[a-z][a-z0-9_]{1,40}$")

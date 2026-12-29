@@ -14,7 +14,7 @@ def call(method, url, body=None, headers=None, timeout=60):
         url, method=method,
         data=None if body is None else json.dumps(body).encode(),
         # Some APIs refuse Python's default client name, so say who is calling.
-        headers={"Content-Type": "application/json", "User-Agent": "anda-pet/0.1", **(headers or {})},
+        headers={"Content-Type": "application/json", "User-Agent": "undodo-pet/0.1", **(headers or {})},
     )
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:

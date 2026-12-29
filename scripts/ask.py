@@ -8,7 +8,7 @@ import urllib.request
 from pathlib import Path
 
 API = "http://localhost:8080/api"
-KEY = Path("/home/sprite/anda-data/local-key").read_text()
+KEY = Path("/home/sprite/undodo-data/local-key").read_text()
 
 
 def get(path, body=None):

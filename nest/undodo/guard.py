@@ -14,6 +14,7 @@ DATA = Path(DB_PATH).parent
 PASSCODE_HASH = DATA / "passcode.sha256"  # Written by scripts/set_passcode.sh.
 LOCAL_KEY = DATA / "local-key"  # Lets scripts inside the nest ask without the passcode.
 
+DATA.mkdir(parents=True, exist_ok=True)
 LOCAL_KEY.write_text(secrets.token_hex(16))
 LOCAL_KEY.chmod(0o600)
 

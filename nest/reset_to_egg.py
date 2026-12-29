@@ -5,7 +5,7 @@ This cannot be undone. Run inside the nest: python3 reset_to_egg.py --yes
 import sys
 import time
 
-from anda import body, memory, store
+from undodo import body, memory, store
 
 if "--yes" not in sys.argv:
     sys.exit(__doc__)

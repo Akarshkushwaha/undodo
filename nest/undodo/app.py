@@ -1,6 +1,7 @@
 """The nest's web server: the pages, the API and the live stream of thoughts."""
 import asyncio
 import json
+import sys
 import threading
 import time
 
@@ -15,6 +16,8 @@ from .config import ROOT
 
 NAP_AFTER = 300  # Seconds of quiet before a watcher is sent away, so the Sprite can sleep.
 MAX_AUDIO = 3_000_000
+MAX_WATCHERS = 200  # Later visitors still get the page, just not the live stream.
+watchers = set()
 
 app = FastAPI(title="Undodo", docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(GZipMiddleware, minimum_size=2000)  # Phones download a quarter of the 3D code this way.
@@ -36,6 +39,12 @@ async def safety_headers(request, call_next):
 
 class Ask(BaseModel):
     request: str = Field(min_length=3, max_length=500)
+
+
+def out_of_order(error, text):
+    """Tell the visitor something plain, and keep the technical details in the nest's own log."""
+    print(f"{type(error).__name__}: {error}", file=sys.stderr, flush=True)
+    return HTTPException(502, text)
 
 
 def start(request, again=None):
@@ -84,7 +93,7 @@ async def hear(request: Request, x_passcode: str = Header("")):
     try:
         text = await asyncio.to_thread(voice.hear, bytes(audio), kind)
     except RuntimeError as error:
-        raise HTTPException(502, f"My ears aren't working. {error}")
+        raise out_of_order(error, "My ears aren't working right now. Type to me instead.")
     return {"text": text}
 
 
@@ -105,7 +114,7 @@ def get_voice(ask_id: int):
     try:
         return FileResponse(voice.speak(found["answer"]), media_type="audio/mpeg")
     except RuntimeError as error:
-        raise HTTPException(502, f"I've lost my voice. {error}")
+        raise out_of_order(error, "I've lost my voice for now.")
 
 
 @app.get("/api/state")
@@ -129,17 +138,25 @@ def _events(where, value):
 @app.get("/api/events")
 async def events(after: int = 0):
     """Live thoughts, as Server-Sent Events. An open stream keeps the Sprite awake, so quiet ones end."""
+    if len(watchers) >= MAX_WATCHERS:
+        raise HTTPException(503, "Too many people are watching.")
+
     async def stream():
-        last, quiet_since, beat = after, time.monotonic(), 0
-        while time.monotonic() - quiet_since < NAP_AFTER:
-            for row in _events("id>?", last):
-                last, quiet_since = row["id"], time.monotonic()
-                yield f"id: {last}\ndata: {json.dumps(row)}\n\n"
-            beat += 1
-            if beat % 40 == 0:
-                yield ": still here\n\n"
-            await asyncio.sleep(0.4)
-        yield "event: nap\ndata: {}\n\n"
+        me = object()
+        watchers.add(me)
+        try:
+            last, quiet_since, beat = after, time.monotonic(), 0
+            while time.monotonic() - quiet_since < NAP_AFTER:
+                for row in _events("id>?", last):
+                    last, quiet_since = row["id"], time.monotonic()
+                    yield f"id: {last}\ndata: {json.dumps(row)}\n\n"
+                beat += 1
+                if beat % 40 == 0:
+                    yield ": still here\n\n"
+                await asyncio.sleep(0.4)
+            yield "event: nap\ndata: {}\n\n"
+        finally:
+            watchers.discard(me)
     return StreamingResponse(stream(), media_type="text/event-stream")
 
 

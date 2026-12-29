@@ -62,7 +62,7 @@ def autopsy():
     """Read what the launcher wrote down when the body's process ended."""
     for _ in range(6):
         done = subprocess.run(
-            ["sprite-env", "sprite", "exec", SPRITE, "--no-stream", "--", "cat", "/opt/anda/autopsy.json"],
+            ["sprite-env", "sprite", "exec", SPRITE, "--no-stream", "--", "cat", "/opt/undodo/autopsy.json"],
             capture_output=True, text=True, timeout=40)
         for line in done.stdout.splitlines():
             try:

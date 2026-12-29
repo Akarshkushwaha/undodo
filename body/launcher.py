@@ -11,12 +11,12 @@ import sys
 import time
 from pathlib import Path
 
-UNIT = "anda-body"
-AUTOPSY = Path("/opt/anda/autopsy.json")
+UNIT = "undodo-body"
+AUTOPSY = Path("/opt/undodo/autopsy.json")
 MEMORY = "256M"
 
 LIMITS = {
-    "User": "anda",
+    "User": "undodo",
     "MemoryMax": MEMORY,
     "MemorySwapMax": "0",
     "TasksMax": "64",
@@ -25,9 +25,12 @@ LIMITS = {
     "ProtectSystem": "strict",  # The whole disk is read-only...
     "ProtectHome": "yes",
     "PrivateTmp": "yes",
-    "ReadWritePaths": "/srv/anda",  # ...except Undodo's own folder.
-    # Skills may not manage the Sprite: block its control API by socket and by address.
-    "InaccessiblePaths": "/.sprite/api.sock",
+    "ReadWritePaths": "/srv/undodo",  # ...except Undodo's own folder.
+    # Skills may not manage the Sprite. Its control API has a socket and an address, so block both.
+    # The Sprite makes a new socket whenever it wakes, so hiding that one file is not enough:
+    # hide its whole folder, and allow no local sockets at all.
+    "InaccessiblePaths": "/.sprite",
+    "RestrictAddressFamilies": "AF_INET AF_INET6",
     "IPAddressDeny": "198.18.0.1",
 }
 
@@ -46,7 +49,7 @@ def main():
     command += [f"--property={key}={value}" for key, value in LIMITS.items()]
     # An egress policy re-signs HTTPS, so Python needs the Sprite's certificates.
     command += [f"--setenv={k}={os.environ[k]}" for k in ("SSL_CERT_FILE",) if k in os.environ]
-    command += ["/usr/bin/python3", "/opt/anda/server.py"]
+    command += ["/usr/bin/python3", "/opt/undodo/server.py"]
     started = time.time()
     subprocess.run(command)
 

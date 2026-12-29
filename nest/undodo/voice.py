@@ -16,7 +16,7 @@ MAX_SPOKEN = 300  # Characters. Long replies are slow, and speech is billed by l
 def _deepgram(path, params, body, content_type):
     request = urllib.request.Request(
         f"{connector('deepgram')}{path}?{urlencode(params)}", data=body, method="POST",
-        headers={"Content-Type": content_type, "User-Agent": "anda-pet/0.1"})
+        headers={"Content-Type": content_type, "User-Agent": "undodo-pet/0.1"})
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
             return response.read()

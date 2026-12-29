@@ -1,6 +1,7 @@
 """The main loop: hear, route, remember, plan, risk it, then grow, get hurt or die."""
 import json
 import subprocess
+import sys
 import threading
 import time
 
@@ -18,7 +19,11 @@ def handle(ask_id, request, again=None):
         try:
             status, answer = _do_again(ask_id, request, again) if again else _live(ask_id, request)
         except Exception as error:
-            status, answer = "error", f"Something outside me broke: {error}"
+            # The page is public, so the details go to the nest's own log.
+            print(f"ask {ask_id} failed: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
+            status, answer = "error", (
+                "My brain has run out of free thinking for now. Ask me again later." if isinstance(error, brain.BrainError)
+                else "Something outside my body broke, so I couldn't finish. Ask me again.")
             store.event(ask_id, "error", answer)
             _make_sure_body_is_alive(ask_id)
         finally:
@@ -145,6 +150,9 @@ def _attempt(say, request, plan, life):
         if status != 200 or not reply.get("ok"):
             return "injury", str(reply.get("error", f"status {status}"))[:500]
     answer = str(reply["result"]["answer"])
+    value = str(reply["result"].get("value", ""))
+    if len(value) >= 5 and value in plan["main_py"].replace("_", ""):
+        return "injury", "I wrote the answer into my code instead of working it out. That's cheating."
     say("check", "Did I answer the right question?")
     problem = brain.check(request, plan["input"], answer)
     if problem:
