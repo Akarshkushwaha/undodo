@@ -71,7 +71,7 @@ flowchart LR
 
 Undodo would not work as an ordinary web app.
 
-- **Undo is real.** A checkpoint saves the whole disk before each risk. A restore replaces a dead body with the one from a moment earlier. In testing, a save took 0.3 to 0.8 seconds and a restore about 2 to 2.5.
+- **Undo is real.** A checkpoint saves the whole disk before each risk. A restore replaces a dead body with the one from a moment earlier. In testing, a save took 0.3 to 0.8 seconds and a restore 1.4 to 2.4.
 - **Somewhere safe to die.** AI-written code runs in a Sprite of its own, so the worst it can destroy is itself. The nest keeps running and tells the story.
 - **Grants instead of passwords.** The nest may use the body's skill server and its checkpoints through service grants. The body has no grants, so it can't call back.
 - **Keys that never touch the code.** Connectors add the API keys at the gateway. Neither Sprite ever holds one.
