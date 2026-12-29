@@ -1,4 +1,4 @@
-"""Anda's ears and voice: recorded speech in, short spoken replies out, through Deepgram."""
+"""Undodo's ears and voice: recorded speech in, short spoken replies out, through Deepgram."""
 import hashlib
 import json
 import urllib.error

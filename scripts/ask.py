@@ -1,4 +1,4 @@
-"""Ask Anda something and print every real step. Run inside the nest:
+"""Ask Undodo something and print every real step. Run inside the nest:
 python3 ask.py "how many primes are there below 1000?"
 """
 import json

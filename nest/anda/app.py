@@ -5,6 +5,7 @@ import threading
 import time
 
 from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -15,7 +16,8 @@ from .config import ROOT
 NAP_AFTER = 300  # Seconds of quiet before a watcher is sent away, so the Sprite can sleep.
 MAX_AUDIO = 3_000_000
 
-app = FastAPI(title="Anda", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="Undodo", docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(GZipMiddleware, minimum_size=2000)  # Phones download a quarter of the 3D code this way.
 memory.ensure_index()
 life.remember_skills()
 # A request cut off by a restart can never finish, so say so.
@@ -38,7 +40,7 @@ class Ask(BaseModel):
 
 def start(request, again=None):
     if life.one_at_a_time.locked():
-        raise HTTPException(409, "Anda is busy. Watch it finish first.")
+        raise HTTPException(409, "Undodo is busy. Watch it finish first.")
     ask_id = store.run("INSERT INTO asks (request, status, asked) VALUES (?, 'working', ?)", request, time.time())
     threading.Thread(target=life.handle, args=(ask_id, request, again), daemon=True).start()
     return {"id": ask_id}
@@ -56,7 +58,7 @@ def again(name: str, request: Request):
     """Anyone may re-run a finished skill, a few times a minute."""
     skill = next((s for s in store.read_note("skills", []) if s["name"] == name), None)
     if not skill:
-        raise HTTPException(404, "Anda doesn't know that skill.")
+        raise HTTPException(404, "Undodo doesn't know that skill.")
     guard.limit("again", 6, 60)
     return start(skill["example_request"], again=skill)
 

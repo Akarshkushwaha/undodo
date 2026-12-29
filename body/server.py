@@ -1,4 +1,4 @@
-"""Anda's body: a small server that runs AI-written skills inside its own process.
+"""Undodo's body: a small server that runs AI-written skills inside its own process.
 
 That is deliberate. A bad skill can use up the memory limit, crash the process or
 hang it, and then the body is really dead until the nest restores a checkpoint.

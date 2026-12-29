@@ -14,7 +14,7 @@ fly sprites exec -o "$ORG" -s anda-body --timeout 60s -- sh -ec '
 # Never restart by itself: a dead body must stay dead until the nest restores it.
 fly sprites services register -o "$ORG" anda-body skills \
   --port 8080 --protocol http --restart never \
-  --description "Anda's body: runs generated skills" \
+  --description "Undodo's body: runs generated skills" \
   -- python3 /opt/anda/launcher.py
 # Registering an unchanged service does not restart it.
 fly sprites services restart -o "$ORG" anda-body skills

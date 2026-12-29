@@ -25,7 +25,7 @@ LIMITS = {
     "ProtectSystem": "strict",  # The whole disk is read-only...
     "ProtectHome": "yes",
     "PrivateTmp": "yes",
-    "ReadWritePaths": "/srv/anda",  # ...except Anda's own folder.
+    "ReadWritePaths": "/srv/anda",  # ...except Undodo's own folder.
     # Skills may not manage the Sprite: block its control API by socket and by address.
     "InaccessiblePaths": "/.sprite/api.sock",
     "IPAddressDeny": "198.18.0.1",

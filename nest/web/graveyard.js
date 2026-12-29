@@ -1,4 +1,9 @@
+import { nameplate } from "/fabric.js";
+import { lessonBand, patch } from "/knit.js";
+
 const list = document.querySelector("#graves");
+await document.fonts.load("40px Caprasimo").catch(() => {});
+nameplate(document.querySelector("#nameplate"));
 
 function make(tag, cls, text) {
   const node = document.createElement(tag);
@@ -23,7 +28,12 @@ function grave(life) {
   const facts = make("dl");
   for (const [term, text] of [["It was asked", life.request], ["What killed it", life.cause], ["What it learned", life.lesson],
     ["Brought back", `${new Date(life.died * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}, in ${life.restore_seconds} seconds, from checkpoint ${life.checkpoint}`]]) {
-    facts.append(make("dt", "", term), make("dd", term === "What it learned" ? "learned" : "", text));
+    const answer = make("dd", "", text);
+    if (term === "What it learned" && text) {
+      answer.className = "learned";
+      answer.prepend(patch(lessonBand(text), 32, 10));
+    }
+    facts.append(make("dt", "", term), answer);
   }
   item.append(stone, facts);
   return item;

@@ -1,4 +1,4 @@
-"""Anda's brain: a language model reached through the Groq connector."""
+"""Undodo's brain: a language model reached through the Groq connector."""
 import json
 import time
 
@@ -10,7 +10,7 @@ PARTS = {
     "ears": "audio", "tail": "data and numbers", "wings": "automation",
 }
 
-BODY_FACTS = """You are the brain of Anda, a small creature that builds its own skills.
+BODY_FACTS = """You are the brain of Undodo, a small dodo that builds its own skills.
 A skill is Python 3.14 code that runs inside your body. Standard library only.
 You may write temporary files with the tempfile module.
 Only these websites can be reached, read-only, over https. Send a User-Agent header. Examples:
@@ -32,7 +32,7 @@ TEXT = {"type": "string"}
 
 
 def _ask(models, system, user, schema, max_tokens, effort="low"):
-    """Try each model in turn, so one model's rate limit or bad reply doesn't stop Anda."""
+    """Try each model in turn, so one model's rate limit or bad reply doesn't stop Undodo."""
     base = connector("custom_api", CONFIG["groq_connector_name"])
     problems, wait = [], 0
     for attempt in range(2):
@@ -92,9 +92,11 @@ Write one general, reusable skill that answers the request.
   Also return the raw result in a field called "value", so the test can check it.
   It must really answer the request: refusing it, or limiting the input, counts as a failure.
 - test_py defines at least one function test_something(run). run is passed in, so never import it.
-  Use only the one to three smallest inputs, whose results you can work out step by step from the
-  request itself. Never assert a value you only remember: a wrong test hurts you as much as wrong
-  code. Put what you got in the message: assert got == 1, got.
+  Never assert a value you only remember: a wrong test hurts you as much as wrong code.
+  If the skill calculates something, the test must also define plain(): the simplest, most obvious
+  method, written separately and straight from the request. Compare run's "value" with plain() at
+  sizes 1, 2, 3, 10, 100, 1000 and 3000, or as near as the problem allows. A clever method that is
+  only right for small inputs must be caught here. Put both in the message: assert got == want, (got, want).
   Check "value", never the wording of "answer". For live web data, assert only on its type.
 - input_json is the real input for this request, as a JSON object string. Copy every number, name and
   date from the request in full. It is never a small example: those belong only in test_py.
@@ -103,12 +105,12 @@ Write one general, reusable skill that answers the request.
 - approach says how it works in one sentence, including the key data structure or method.
 - Fill in changed_because first. If any lesson or mistake below ended in injury or death on a similar
   request, name the exact thing in it that failed (a data structure, call or assumption) and what you
-  will use instead. Your code must not contain the thing that failed, not even a smaller version of
-  it. If there are no such failures, leave changed_because empty.
+  will use instead. main_py must not contain the thing that failed, not even a smaller version of
+  it. Only plain() in the test may still use it, because its inputs are small. If there are no such failures, leave changed_because empty.
 - Keep the code short.""",
         "\n\n".join([_data("Lessons from past lives", past),
                      _data("Mistakes already made in this life", this_life), _data("Request", request)]),
-        # Fields are written in this order, so Anda faces its failures before it writes code.
+        # Fields are written in this order, so Undodo faces its failures before it writes code.
         _schema("skill", changed_because=TEXT, approach=TEXT, name=TEXT, description=TEXT, inputs=TEXT,
                 input_json=TEXT, body_part={"type": "string", "enum": list(PARTS)}, main_py=TEXT, test_py=TEXT), 3500,
         effort="medium" if this_life or any(m.get("outcome") != "success" for m in lessons) else "low")
@@ -128,7 +130,7 @@ An attempt failed. Find what in the code most likely caused it, then write its l
 - what_failed: one short first-person sentence naming the exact thing in the code that caused it.
 - next_time: one short sentence naming one concrete replacement that still gives an exact, correct
   answer. It must not contain what failed, or anything an earlier lesson says failed. It must be
-  quick enough at full size. Work repeated thousands of times or more must stay in memory: never
+  quick enough at full size, so each step must stay instant however big things grow. Work repeated thousands of times or more must stay in memory: never
   suggest a database, file or website for it, only a more compact way to hold the same facts.
 Example: "Loading the whole CSV into memory crashed me." and "Read it line by line."
 - epitaph: under 12 words, dry and funny, for this life's tombstone, about this exact mistake.

@@ -1,4 +1,4 @@
-"""Turn Anda back into an egg: forget every lesson, skill, life and request.
+"""Turn Undodo back into an egg: forget every lesson, skill, life and request.
 
 This cannot be undone. Run inside the nest: python3 reset_to_egg.py --yes
 """
@@ -10,7 +10,7 @@ from anda import body, memory, store
 if "--yes" not in sys.argv:
     sys.exit(__doc__)
 if store.rows("SELECT 1 FROM asks WHERE status='working'"):
-    sys.exit("Anda is busy. Try again when it has finished.")
+    sys.exit("Undodo is busy. Try again when it has finished.")
 memory._documents("delete", {"delete_all": True})
 # Deleting takes a moment to show up in searches, so wait until several in a row are empty.
 search = {"top_k": 1, "score_by": [{"type": "embed", "fields": ["text"], "query": "anything"}]}
@@ -24,4 +24,4 @@ for skill in body.skills():
     body.post("/remove", {"name": skill["name"]})
 for table in ("events", "asks", "lives", "notes"):
     store.run(f"DELETE FROM {table}")
-print("Anda is an egg again. Skills:", len(body.skills()), "Life:", store.current_life())
+print("Undodo is an egg again. Skills:", len(body.skills()), "Life:", store.current_life())

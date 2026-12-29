@@ -3,61 +3,65 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Anda</title>
-  <meta name="description" content="An AI pet that builds its own skills, dies when it messes up, and remembers why.">
-  <link rel="icon" href="/egg.svg" type="image/svg+xml">
+  <title>Undodo: the dodo that hits undo</title>
+  <meta name="description" content="An AI dodo that builds its own skills, goes extinct when it messes up, hits undo, and remembers why.">
+  <link rel="icon" href="/undodo.svg" type="image/svg+xml">
   <link rel="preload" href="/fonts/caprasimo-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="modulepreload" href="/stage.js">
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
-  <header>
-    <a class="name" href="/">Anda</a>
-    <h1>An AI pet that builds its own skills, dies when it messes up, and remembers why.</h1>
-    <a class="to-graves" href="/graveyard">Graveyard<span id="grave-count"></span></a>
-  </header>
   <main>
-    <section class="stage" aria-label="Anda">
-      <div class="bubble drawn" id="bubble" role="status"><p id="says"></p></div>
-      <svg id="creature" viewBox="-10 30 500 350" role="img" data-mood="idle"></svg>
-      <p class="plaque" id="plaque"></p>
+    <div class="hero">
+      <canvas id="stage" role="img" aria-label="Undodo"></canvas>
+      <img class="logo" src="/undodo.svg" alt="">
+      <header>
+        <a class="name" href="/" aria-label="Undodo"><canvas id="nameplate"></canvas></a>
+        <h1>The AI dodo that builds its own skills, goes extinct when it messes up, hits undo, and remembers why.</h1>
+        <a class="tag" href="/graveyard">Graveyard<span id="grave-count"></span></a>
+      </header>
+      <div class="bubble" id="bubble" role="status"><p id="says"></p></div>
+      <div id="spot"></div>
 
-      <form id="ask" hidden>
-        <label for="request">Ask Anda for something it can't do yet</label>
-        <div class="ask-row drawn">
-          <input id="request" maxlength="500" minlength="3" autocomplete="off" required
-                 placeholder="What's the temperature in Agra?">
-          <button type="button" id="mic" aria-pressed="false" title="Speak instead">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3ZM6 11.5a6 6 0 0 0 12 0M12 17.5V21"/></svg>
-            <span id="mic-label">Speak</span>
-          </button>
-          <button class="go">Ask</button>
+      <section class="asking" aria-label="Ask Undodo">
+        <div id="swatches" role="group" aria-label="Change its cotton"></div>
+        <p class="notice" id="notice" role="alert" hidden></p>
+        <form id="ask" hidden>
+          <div class="ask-row">
+            <input id="request" maxlength="500" minlength="3" autocomplete="off" required
+                   aria-label="Ask for something it can't do yet" placeholder="Ask for something new">
+            <button type="button" id="mic" aria-pressed="false" title="Speak instead">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3ZM6 11.5a6 6 0 0 0 12 0M12 17.5V21"/></svg>
+              <span id="mic-label">Speak</span>
+            </button>
+            <button class="go">Ask</button>
+          </div>
+          <label class="check"><input type="checkbox" id="aloud" checked> Read answers aloud</label>
+        </form>
+        <div id="visitor">
+          <p>You're visiting. Poke it, spin it, or make it repeat anything it has learned.</p>
+          <details>
+            <summary>I'm its keeper</summary>
+            <form id="keeper" class="ask-row">
+              <input id="passcode" type="password" autocomplete="current-password" aria-label="Passcode" placeholder="Passcode" required>
+              <button class="go">Unlock</button>
+            </form>
+          </details>
         </div>
-        <label class="check"><input type="checkbox" id="aloud" checked> Read answers aloud</label>
-      </form>
-      <p class="notice" id="notice" role="alert" hidden></p>
-
-      <div id="visitor">
-        <p>You're visiting. You can watch, and ask Anda to repeat anything it has learned. Only its keeper can ask for new skills.</p>
-        <details>
-          <summary>I'm the keeper</summary>
-          <form id="keeper" class="ask-row drawn">
-            <input id="passcode" type="password" autocomplete="current-password" aria-label="Passcode" placeholder="Passcode" required>
-            <button class="go">Unlock</button>
-          </form>
-        </details>
-      </div>
-
-      <section class="skills">
-        <h2>What it can do</h2>
-        <ul id="skills"></ul>
       </section>
-    </section>
 
-    <section class="thoughts">
-      <h2 id="thoughts-title">What it's thinking</h2>
-      <ol id="feed" tabindex="0" aria-labelledby="thoughts-title"></ol>
-      <button id="wake" hidden>Anda fell asleep. Wake it up.</button>
+      <section class="thoughts card">
+        <h2 id="thoughts-title">What it's thinking</h2>
+        <ol id="feed" tabindex="0" aria-labelledby="thoughts-title"></ol>
+        <button id="wake" class="go" hidden>Undodo fell asleep. Wake it up.</button>
+      </section>
+    </div>
+
+    <section class="learned-list">
+      <h2>The wiser it gets, the uglier it gets</h2>
+      <p>Every skill it writes and every lesson it dies for becomes a knitted patch, sewn onto its tummy for good.</p>
+      <ol id="patches"></ol>
     </section>
   </main>
 </body>
