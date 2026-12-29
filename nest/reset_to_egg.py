@@ -1,0 +1,27 @@
+"""Turn Anda back into an egg: forget every lesson, skill, life and request.
+
+This cannot be undone. Run inside the nest: python3 reset_to_egg.py --yes
+"""
+import sys
+import time
+
+from anda import body, memory, store
+
+if "--yes" not in sys.argv:
+    sys.exit(__doc__)
+if store.rows("SELECT 1 FROM asks WHERE status='working'"):
+    sys.exit("Anda is busy. Try again when it has finished.")
+memory._documents("delete", {"delete_all": True})
+# Deleting takes a moment to show up in searches, so wait until several in a row are empty.
+search = {"top_k": 1, "score_by": [{"type": "embed", "fields": ["text"], "query": "anything"}]}
+empty, deadline = 0, time.time() + 40
+while empty < 4:
+    if time.time() > deadline:
+        sys.exit("Pinecone still returns old lessons. Wait a little and run this again.")
+    empty = 0 if memory._documents("search", search)["matches"] else empty + 1
+    time.sleep(0.5)
+for skill in body.skills():
+    body.post("/remove", {"name": skill["name"]})
+for table in ("events", "asks", "lives"):
+    store.run(f"DELETE FROM {table}")
+print("Anda is an egg again. Skills:", len(body.skills()), "Life:", store.current_life())

@@ -1,0 +1,7 @@
+{"rules": [
+  {"domain": "en.wikipedia.org", "action": "allow", "methods": ["GET", "HEAD"]},
+  {"domain": "api.open-meteo.com", "action": "allow", "methods": ["GET", "HEAD"]},
+  {"domain": "geocoding-api.open-meteo.com", "action": "allow", "methods": ["GET", "HEAD"]},
+  {"domain": "hacker-news.firebaseio.com", "action": "allow", "methods": ["GET", "HEAD"]},
+  {"domain": "api.frankfurter.dev", "action": "allow", "methods": ["GET", "HEAD"]}
+]}

@@ -1,0 +1,198 @@
+"""The main loop: hear, route, remember, plan, risk it, then grow, get hurt or die."""
+import json
+import subprocess
+import threading
+import time
+
+from . import body, brain, memory, store
+from .config import CONFIG
+
+one_at_a_time = threading.Lock()
+
+
+def handle(ask_id, request):
+    """Answer one request. Runs in its own thread."""
+    with one_at_a_time:
+        # Without this the nest would fall asleep mid-thought when nobody is watching.
+        subprocess.run(["sprite-env", "keep-awake", "--for", "15m"], capture_output=True)
+        try:
+            status, answer = _live(ask_id, request)
+        except Exception as error:
+            status, answer = "error", f"Something outside me broke: {error}"
+            store.event(ask_id, "error", answer)
+            _make_sure_body_is_alive(ask_id)
+        finally:
+            subprocess.run(["sprite-env", "keep-awake", "--release"], capture_output=True)
+        store.run("UPDATE asks SET status=?, answer=?, finished=? WHERE id=?",
+                  status, answer, time.time(), ask_id)
+
+
+def _live(ask_id, request):
+    say = lambda kind, text, **data: store.event(ask_id, kind, text, **data)
+    say("hear", f"I heard: {request}")
+    if not body.alive()[0]:
+        raise body.BodyError("my body was already unwell before I started")
+
+    skills = body.skills()
+    if skills:
+        name, data = brain.route(request, skills)
+        if name:
+            skill = next(s for s in skills if s["name"] == name)
+            outcome, result = _use_known_skill(say, ask_id, request, skill, data)
+            if outcome == "success":
+                return "done", result
+    else:
+        say("route", "I have no skills yet.")
+
+    this_life = []  # Short-term memory: lost at death, like everything in the body.
+    injuries = deaths = 0
+    while True:
+        lessons = memory.recall(request)
+        say("remember", f"I found {len(lessons)} related lesson(s) in Pinecone." if lessons
+            else "I searched Pinecone and remember nothing like this.",
+            lessons=[{k: m.get(k) for k in ("_score", "outcome", "life_number", "lesson")} for m in lessons])
+
+        plan = brain.build(request, lessons, this_life)
+        taken = {s["name"] for s in body.skills()}
+        plan["name"] = _free_name(plan["name"], taken)
+        say("plan", plan["approach"], skill=plan["name"], body_part=plan["body_part"],
+            changed_because=plan["changed_because"], model=plan["model"], code=plan["main_py"], test=plan["test_py"])
+
+        outcome, result, lesson = _risk(say, ask_id, request, plan, lessons)
+        if outcome == "success":
+            return "done", result
+        if outcome == "injury":
+            injuries += 1
+            this_life.append({"approach": plan["approach"], "error": result, "lesson": lesson})
+            if injuries > CONFIG["max_injuries"]:
+                say("give_up", f"I tried {injuries} times and hurt myself each time. I can't do this one.")
+                return "gave_up", f"I couldn't do it. Last problem: {result}"
+        else:
+            deaths += 1
+            injuries, this_life = 0, []
+            if deaths >= CONFIG["max_deaths"]:
+                say("give_up", f"I died {deaths} times trying this. I can't do it.")
+                return "gave_up", f"I died {deaths} times trying and couldn't do it. Last cause: {result}"
+
+
+def _risk(say, ask_id, request, plan, lessons):
+    """Diary first, then checkpoint, then try. Returns (outcome, result, lesson)."""
+    life = store.current_life()
+    record = {"request": request, "approach": plan["approach"], "outcome": "trying", "cause": "",
+              "lesson": "", "skill_name": plan["name"], "life_number": life}
+    memory_id = memory.write(record)
+    say("diary", "Before any risk, I wrote down what I'm about to try.")
+
+    checkpoint = f"ask{ask_id}-{int(time.time() * 1000)}"
+    say("checkpoint", f"I saved my body in {body.checkpoint(checkpoint)} s.", checkpoint=checkpoint)
+
+    outcome, result = _attempt(say, request, plan, life)
+    if outcome == "success":
+        record.update(outcome="success", lesson=f"This worked: {plan['approach']}")
+        memory.write(record, memory_id)
+        say("grow", f"It works! I grew {plan['body_part']}.", body_part=plan["body_part"], skill=plan["name"])
+        say("answer", result)
+        return outcome, result, record["lesson"]
+
+    if outcome == "injury":
+        body.post("/remove", {"name": plan["name"]})
+        lesson = brain.learn(request, plan, outcome, result, lessons)
+        record.update(outcome=outcome, cause=result, lesson=lesson)
+        memory.write(record, memory_id)
+        say("injury", f"That hurt, but I'm alive: {result}", lesson=lesson)
+        return outcome, result, lesson
+
+    return outcome, result, _die(say, request, plan, result, record, memory_id, checkpoint, life, lessons)
+
+
+def _attempt(say, request, plan, life):
+    """Install, test, then do the real job. The body's health decides life or death."""
+    skill = {k: plan[k] for k in ("name", "description", "inputs", "body_part", "approach")}
+    steps = [
+        ("install", "I'm putting the new skill into my body.", "/install",
+         {"skill": {**skill, "created_in_life": life}, "main_py": plan["main_py"], "test_py": plan["test_py"]}),
+        ("test", "I'm testing it.", "/test", {"name": plan["name"]}),
+        ("run", "The test passed. Now the real thing.", "/run", {"name": plan["name"], "input": plan["input"]}),
+    ]
+    reply = {}
+    for kind, text, path, data in steps:
+        say(kind, text)
+        status, reply = body.post(path, data)
+        alive, said = body.alive()
+        if not alive:
+            return "death", body.cause_of_death(said, reply)
+        if status != 200 or not reply.get("ok"):
+            return "injury", str(reply.get("error", f"status {status}"))[:500]
+    answer = str(reply["result"]["answer"])
+    say("check", "Did I answer the right question?")
+    problem = brain.check(request, plan["input"], answer)
+    if problem:
+        return "injury", f"I answered the wrong question. {problem}"
+    return "success", answer
+
+
+def _die(say, request, plan, cause, record, memory_id, checkpoint, life, lessons=()):
+    """Save the lesson outside the body, then restore the body from its checkpoint."""
+    say("death", cause, life=life, skill=plan["name"])
+    try:
+        lesson = brain.learn(request, plan, "death", cause, lessons)
+    except RuntimeError:  # The brain may be rate-limited. The rebirth must still happen.
+        lesson = f"This approach killed me: {plan['approach']} {cause}"
+    record.update(outcome="death", cause=cause, lesson=lesson)
+    memory_id = memory.write(record, memory_id)
+    say("lesson", lesson)
+    seconds = body.restore(checkpoint)
+    store.run("""UPDATE lives SET died=?, request=?, skill=?, approach=?, cause=?, lesson=?,
+                 checkpoint=?, restore_seconds=? WHERE number=?""", time.time(), request, plan["name"],
+              plan["approach"], cause, lesson, checkpoint, seconds, life)
+    say("reborn", f"My body was restored in {seconds} s. This is life {store.current_life()}.")
+    if not memory.wait_until_findable(request, memory_id):
+        say("remember", "My newest lesson isn't searchable yet, so I may not recall it.")
+    return lesson
+
+
+def _use_known_skill(say, ask_id, request, skill, data):
+    """A known skill can still kill the body with a new input, so checkpoint first."""
+    name = skill["name"]
+    say("route", f"I already know how: {name}.", skill=name)
+    checkpoint = f"ask{ask_id}-{int(time.time() * 1000)}"
+    body.checkpoint(checkpoint)
+    status, reply = body.post("/run", {"name": name, "input": data})
+    alive, said = body.alive()
+    if alive and status == 200 and reply.get("ok"):
+        answer = str(reply["result"]["answer"])
+        problem = brain.check(request, data, answer)
+        if problem:
+            say("injury", f"My old skill answered the wrong question. {problem}")
+            return "injury", None
+        say("answer", answer)
+        return "success", answer
+    if alive:
+        say("injury", f"My old skill didn't manage it: {str(reply.get('error'))[:300]}")
+        return "injury", None
+
+    plan = {"name": name, "approach": skill["approach"], "input": data, "main_py": "", "test_py": ""}
+    life = store.current_life()
+    record = {"request": request, "approach": plan["approach"], "skill_name": name, "life_number": life}
+    cause = body.cause_of_death(said, reply)
+    _die(say, request, plan, cause, record, None, checkpoint, life)
+    return "death", None
+
+
+def _make_sure_body_is_alive(ask_id):
+    """After an unexpected error, bring a dead body back from its latest checkpoint."""
+    if body.alive()[0]:
+        return
+    last = store.rows("SELECT data FROM events WHERE kind='checkpoint' ORDER BY id DESC LIMIT 1")
+    if last:
+        body.restore(json.loads(last[0]["data"])["checkpoint"])
+        store.event(ask_id, "reborn", "My body was restored after an error.")
+
+
+def _free_name(name, taken):
+    clean = "".join(c if c.isalnum() else "_" for c in name.lower()).strip("_")[:36] or "skill"
+    clean = clean if clean[0].isalpha() else f"s_{clean}"
+    number, unique = 2, clean
+    while unique in taken:
+        unique, number = f"{clean}_{number}", number + 1
+    return unique

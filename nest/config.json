@@ -1,0 +1,11 @@
+{
+  "models": ["openai/gpt-oss-120b", "qwen/qwen3.8-27b"],
+  "small_models": ["openai/gpt-oss-20b", "openai/gpt-oss-120b"],
+  "groq_connector_name": "groq",
+  "pinecone_index": "anda-memory",
+  "pinecone_namespace": "lessons",
+  "recall_min_score": 0.2,
+  "body_sprite": "anda-body",
+  "max_injuries": 2,
+  "max_deaths": 3
+}
