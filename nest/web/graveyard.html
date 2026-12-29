@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Anda's graveyard</title>
+  <meta name="description" content="Every life Anda has lost, what killed it, and what it learned.">
+  <link rel="icon" href="/egg.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/graveyard.js"></script>
+</head>
+<body class="night">
+  <header>
+    <a class="name" href="/">Anda</a>
+    <h1>Every life it has lost, what killed it, and what it learned.</h1>
+    <a class="to-graves" href="/">Back to the living</a>
+  </header>
+  <main class="plot">
+    <p id="empty" hidden>Nobody is buried here yet.</p>
+    <ol id="graves"></ol>
+    <p class="proof">Each stone is a real crash: the body failed its health check and was restored from a Fly.io Sprite checkpoint. The lessons survive because they are kept in Pinecone, outside the body.</p>
+  </main>
+  <svg width="0" height="0" aria-hidden="true"><filter id="wobble" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="2" seed="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="7"/></filter></svg>
+</body>
+</html>

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Anda</title>
+  <meta name="description" content="An AI pet that builds its own skills, dies when it messes up, and remembers why.">
+  <link rel="icon" href="/egg.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/caprasimo-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <a class="name" href="/">Anda</a>
+    <h1>An AI pet that builds its own skills, dies when it messes up, and remembers why.</h1>
+    <a class="to-graves" href="/graveyard">Graveyard<span id="grave-count"></span></a>
+  </header>
+  <main>
+    <section class="stage" aria-label="Anda">
+      <div class="bubble drawn" id="bubble" role="status"><p id="says"></p></div>
+      <svg id="creature" viewBox="-10 30 500 350" role="img" data-mood="idle"></svg>
+      <p class="plaque" id="plaque"></p>
+
+      <form id="ask" hidden>
+        <label for="request">Ask Anda for something it can't do yet</label>
+        <div class="ask-row drawn">
+          <input id="request" maxlength="500" minlength="3" autocomplete="off" required
+                 placeholder="What's the temperature in Agra?">
+          <button type="button" id="mic" aria-pressed="false" title="Speak instead">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3ZM6 11.5a6 6 0 0 0 12 0M12 17.5V21"/></svg>
+            <span id="mic-label">Speak</span>
+          </button>
+          <button class="go">Ask</button>
+        </div>
+        <label class="check"><input type="checkbox" id="aloud" checked> Read answers aloud</label>
+      </form>
+      <p class="notice" id="notice" role="alert" hidden></p>
+
+      <div id="visitor">
+        <p>You're visiting. You can watch, and ask Anda to repeat anything it has learned. Only its keeper can ask for new skills.</p>
+        <details>
+          <summary>I'm the keeper</summary>
+          <form id="keeper" class="ask-row drawn">
+            <input id="passcode" type="password" autocomplete="current-password" aria-label="Passcode" placeholder="Passcode" required>
+            <button class="go">Unlock</button>
+          </form>
+        </details>
+      </div>
+
+      <section class="skills">
+        <h2>What it can do</h2>
+        <ul id="skills"></ul>
+      </section>
+    </section>
+
+    <section class="thoughts">
+      <h2 id="thoughts-title">What it's thinking</h2>
+      <ol id="feed" tabindex="0" aria-labelledby="thoughts-title"></ol>
+      <button id="wake" hidden>Anda fell asleep. Wake it up.</button>
+    </section>
+  </main>
+</body>
+</html>

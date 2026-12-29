@@ -82,7 +82,7 @@ def cause_of_death(health_said, last_reply):
     facts = autopsy()
     if facts.get("Result") == "oom-kill":
         return (f"The Linux kernel killed the body: it tried to use more than its "
-                f"{facts['memory_limit']} of memory.")
+                f"{facts['memory_limit'].replace('M', ' MB')} of memory.")
     if facts:
         return (f"The body's process ended ({facts.get('Result')}, "
                 f"status {facts.get('ExecMainStatus')}). {health_said}")

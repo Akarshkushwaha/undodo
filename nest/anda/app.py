@@ -1,33 +1,89 @@
-"""The nest's web API. Phase 1 is text only."""
+"""The nest's web server: the pages, the API and the live stream of thoughts."""
 import asyncio
 import json
 import threading
 import time
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import body, life, memory, store
+from . import guard, life, memory, store, voice
+from .config import ROOT
+
+NAP_AFTER = 300  # Seconds of quiet before a watcher is sent away, so the Sprite can sleep.
+MAX_AUDIO = 3_000_000
 
 app = FastAPI(title="Anda", docs_url=None, redoc_url=None, openapi_url=None)
 memory.ensure_index()
+life.remember_skills()
 # A request cut off by a restart can never finish, so say so.
 store.run("UPDATE asks SET status='error', answer='I was interrupted.' WHERE status='working'")
+
+
+@app.middleware("http")
+async def safety_headers(request, call_next):
+    response = await call_next(request)
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; media-src 'self' blob:; img-src 'self' data:; frame-ancestors 'none'")
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Cache-Control"] = "no-cache"
+    return response
 
 
 class Ask(BaseModel):
     request: str = Field(min_length=3, max_length=500)
 
 
-@app.post("/api/ask")
-def ask(ask: Ask):
+def start(request, again=None):
     if life.one_at_a_time.locked():
-        raise HTTPException(409, "Anda is busy with another request.")
-    request = ask.request.strip()
+        raise HTTPException(409, "Anda is busy. Watch it finish first.")
     ask_id = store.run("INSERT INTO asks (request, status, asked) VALUES (?, 'working', ?)", request, time.time())
-    threading.Thread(target=life.handle, args=(ask_id, request), daemon=True).start()
+    threading.Thread(target=life.handle, args=(ask_id, request, again), daemon=True).start()
     return {"id": ask_id}
+
+
+@app.post("/api/ask")
+def ask(ask: Ask, x_passcode: str = Header("")):
+    """Ask for anything. This can write new skills, so only the keeper may do it."""
+    guard.require_keeper(x_passcode)
+    return start(ask.request.strip())
+
+
+@app.post("/api/skills/{name}/again")
+def again(name: str, request: Request):
+    """Anyone may re-run a finished skill, a few times a minute."""
+    skill = next((s for s in store.read_note("skills", []) if s["name"] == name), None)
+    if not skill:
+        raise HTTPException(404, "Anda doesn't know that skill.")
+    guard.limit("again", 6, 60)
+    return start(skill["example_request"], again=skill)
+
+
+@app.post("/api/keeper")
+def keeper(x_passcode: str = Header("")):
+    guard.require_keeper(x_passcode)
+    return {"ok": True}
+
+
+@app.post("/api/hear")
+async def hear(request: Request, x_passcode: str = Header("")):
+    """Turn a recording into text. The page then sends the text like any other request."""
+    guard.require_keeper(x_passcode)
+    kind = request.headers.get("content-type", "")
+    audio = bytearray()
+    async for chunk in request.stream():
+        audio += chunk
+        if len(audio) > MAX_AUDIO:
+            raise HTTPException(413, "That recording is too long.")
+    if not kind.startswith("audio/") or not audio:
+        raise HTTPException(400, "Send a recording.")
+    try:
+        text = await asyncio.to_thread(voice.hear, bytes(audio), kind)
+    except RuntimeError as error:
+        raise HTTPException(502, f"My ears aren't working. {error}")
+    return {"text": text}
 
 
 @app.get("/api/ask/{ask_id}")
@@ -38,24 +94,56 @@ def get_ask(ask_id: int):
     return found[0]
 
 
+@app.get("/api/ask/{ask_id}/voice")
+def get_voice(ask_id: int):
+    found = get_ask(ask_id)
+    if found["status"] not in ("done", "gave_up"):
+        raise HTTPException(404)
+    guard.limit("voice", 20, 60)
+    try:
+        return FileResponse(voice.speak(ask_id, found["answer"]), media_type="audio/mpeg")
+    except RuntimeError as error:
+        raise HTTPException(502, f"I've lost my voice. {error}")
+
+
 @app.get("/api/state")
 def state():
-    return {"life": store.current_life(), "skills": body.skills(),
-            "graveyard": store.rows("SELECT * FROM lives WHERE died IS NOT NULL ORDER BY number DESC")}
+    """Everything the pages need. Reads only the nest's notebook, so it never wakes the body."""
+    latest = store.rows("SELECT id, request, status, answer, asked FROM asks ORDER BY id DESC LIMIT 1")
+    return {
+        "life": store.current_life(),
+        "skills": store.read_note("skills", []),
+        "graveyard": store.rows("SELECT * FROM lives WHERE died IS NOT NULL ORDER BY number DESC"),
+        "latest": latest[0] if latest else None,
+        "events": _events("ask_id=?", latest[0]["id"]) if latest else [],
+    }
+
+
+def _events(where, value):
+    found = store.rows(f"SELECT * FROM events WHERE {where} ORDER BY id LIMIT 300", value)
+    return [{**row, "data": json.loads(row["data"])} for row in found]
 
 
 @app.get("/api/events")
 async def events(after: int = 0):
-    """Live thoughts, as Server-Sent Events."""
+    """Live thoughts, as Server-Sent Events. An open stream keeps the Sprite awake, so quiet ones end."""
     async def stream():
-        last, quiet = after, 0
-        while True:
-            for row in store.rows("SELECT * FROM events WHERE id>? ORDER BY id LIMIT 100", last):
-                last, quiet = row["id"], 0
-                row["data"] = json.loads(row["data"])
+        last, quiet_since, beat = after, time.monotonic(), 0
+        while time.monotonic() - quiet_since < NAP_AFTER:
+            for row in _events("id>?", last):
+                last, quiet_since = row["id"], time.monotonic()
                 yield f"id: {last}\ndata: {json.dumps(row)}\n\n"
-            quiet += 1
-            if quiet % 30 == 0:
+            beat += 1
+            if beat % 40 == 0:
                 yield ": still here\n\n"
-            await asyncio.sleep(0.5)
+            await asyncio.sleep(0.4)
+        yield "event: nap\ndata: {}\n\n"
     return StreamingResponse(stream(), media_type="text/event-stream")
+
+
+@app.get("/graveyard")
+def graveyard():
+    return FileResponse(ROOT / "web/graveyard.html")
+
+
+app.mount("/", StaticFiles(directory=ROOT / "web", html=True))

@@ -5,13 +5,15 @@ import json
 import sys
 import time
 import urllib.request
+from pathlib import Path
 
 API = "http://localhost:8080/api"
+KEY = Path("/home/sprite/anda-data/local-key").read_text()
 
 
 def get(path, body=None):
     data = json.dumps(body).encode() if body else None
-    request = urllib.request.Request(API + path, data, {"Content-Type": "application/json"})
+    request = urllib.request.Request(API + path, data, {"Content-Type": "application/json", "X-Passcode": KEY})
     return urllib.request.urlopen(request, timeout=60)
 
 

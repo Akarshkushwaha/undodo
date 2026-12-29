@@ -61,6 +61,14 @@ def run_skill(name, data):
     return result
 
 
+def explain(error):
+    """Name the error and the line of the skill that raised it, so the lesson can be specific."""
+    frames = traceback.extract_tb(error.__traceback__)
+    line = next((f"{Path(f.filename).name} line {f.lineno}: {f.line}" for f in reversed(frames)
+                 if f.filename.startswith(str(SKILLS))), "")
+    return f"{type(error).__name__}: {str(error)[:250]}" + (f" (at {line[:200]})" if line else "")
+
+
 def execute(job, name, data=None):
     """Run a job in a thread with a time limit. Returns (http status, reply)."""
     if not busy.acquire(blocking=False):
@@ -71,7 +79,7 @@ def execute(job, name, data=None):
         try:
             box["result"] = job(name, data)
         except BaseException as error:  # Skills may raise anything, even SystemExit.
-            box["error"] = f"{type(error).__name__}: {error}"[:500]
+            box["error"] = explain(error)
             box["trace"] = traceback.format_exc()[-1500:]
         finally:
             busy.release()

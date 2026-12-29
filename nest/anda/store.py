@@ -15,11 +15,12 @@ db.executescript("""
 PRAGMA journal_mode=WAL;
 CREATE TABLE IF NOT EXISTS lives (
   number INTEGER PRIMARY KEY, born REAL, died REAL, request TEXT, skill TEXT, approach TEXT,
-  cause TEXT, lesson TEXT, checkpoint TEXT, restore_seconds REAL);
+  cause TEXT, lesson TEXT, epitaph TEXT, checkpoint TEXT, restore_seconds REAL);
 CREATE TABLE IF NOT EXISTS asks (
   id INTEGER PRIMARY KEY, request TEXT, status TEXT, answer TEXT, asked REAL, finished REAL);
 CREATE TABLE IF NOT EXISTS events (
   id INTEGER PRIMARY KEY, ask_id INTEGER, ts REAL, kind TEXT, text TEXT, data TEXT);
+CREATE TABLE IF NOT EXISTS notes (key TEXT PRIMARY KEY, value TEXT);
 """)
 
 
@@ -31,6 +32,15 @@ def run(sql, *values):
 def rows(sql, *values):
     with lock:
         return [dict(r) for r in db.execute(sql, values).fetchall()]
+
+
+def note(key, value):
+    run("INSERT OR REPLACE INTO notes VALUES (?,?)", key, json.dumps(value))
+
+
+def read_note(key, default):
+    found = rows("SELECT value FROM notes WHERE key=?", key)
+    return json.loads(found[0]["value"]) if found else default
 
 
 def current_life():
