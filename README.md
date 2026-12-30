@@ -159,7 +159,7 @@ The body runs code that an AI wrote a second ago, so nothing in it is trusted.
 - **It doesn't always recover.** Some runs die twice, and some give up.
 - **Free Groq limits** are 100 requests a day for each model. When they run out it can't learn anything new. Re-running a finished skill doesn't use Groq unless it kills the body, because then Groq writes the lesson. Groq also limits tokens, which can run out first.
 - **It has a small monthly budget:** $2.50 for the nest and $1.50 for the body. If the nest runs out, the page is unavailable until the keeper raises the limit or a new month starts (UTC). If the body runs out, you can look around but not run skills.
-- **Skills share one process and one folder,** so a badly behaved skill can read or change the code of the others.
+- **Skills share one process and one folder,** so a badly behaved skill can read or change the code of the others. That code can hold details from the question it was written for, such as a date.
 - **One request at a time.** Everyone shares one body, so its life number goes up when anyone's question kills it.
 - **Skills use Python's standard library only.**
 - **Speech recognition** mishears unusual words such as "Recamán".
