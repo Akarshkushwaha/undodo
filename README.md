@@ -4,11 +4,11 @@
 
 **An AI dodo that builds its own skills, goes extinct when it messes up, hits undo, and remembers why.**
 
-<!-- DEMO-LINK -->
+**[Visit Undodo](https://undodo-nest-car2r.sprites.app)**. Visitors can watch, open the graveyard and its black boxes, and re-run anything it has learned. Only its keeper can ask for new things, because that uses a small free AI allowance.
 
-![Undodo hatches, grows a skill, runs out of memory, dies, is restored and gets the answer right](docs/demo.gif)
+![Undodo is asked a hard question, runs out of memory, dies, is restored, reads its lesson and gets the answer right](docs/demo.gif)
 
-*A real recording on the live Sprites, played at 1.5× speed. Waiting time and one question in between are cut. The times in the panel are the real ones.*
+*An animated film of a real run on the live Sprites, sped up. The code, the crash, the lesson, the restore time and the answer are the real ones.*
 
 Undodo starts as an egg that can do nothing. Ask it for something and it writes a skill in Python, tests it and runs it inside its own body. If the skill works, Undodo grows a body part. If the skill kills it, Undodo really dies: its process is killed or hangs, the body fails its health check, and a [Fly.io Sprite](https://fly.io/sprites) checkpoint brings it back.
 
@@ -77,7 +77,7 @@ flowchart LR
 
 Undodo would not work as an ordinary web app.
 
-- **Undo is real.** A checkpoint saves the whole disk before each risk. A restore replaces a dead body with the one from a moment earlier. In testing, a save took 0.3 to 0.8 seconds and a restore 1.4 to 2.4.
+- **Undo is real.** A checkpoint saves the whole disk before each risk. A restore replaces a dead body with the one from a moment earlier. In testing, a save took 0.3 to 0.8 seconds and a restore 1.4 to 2.7.
 - **Somewhere safe to die.** AI-written code runs in a Sprite of its own, so the worst it can destroy is itself. The nest keeps running and tells the story.
 - **Grants instead of passwords.** The nest may use the body's skill server and its checkpoints through service grants. The body has no grants, so it can't call back.
 - **Keys that never touch the code.** Connectors add the API keys at the gateway. Neither Sprite ever holds one.
