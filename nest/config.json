@@ -7,7 +7,7 @@
   "recall_min_score": 0.2,
   "body_sprite": "undodo-body",
   "ears_model": "nova-3",
-  "voice_model": "aura-2-luna-en",
+  "voice_model": "aura-2-aurora-en",
   "max_injuries": 2,
   "max_deaths": 3
 }

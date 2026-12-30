@@ -76,10 +76,11 @@ for (const cut of Object.keys(CUTS)) {
   $("swatches").append(swatch);
 }
 
-function say(text) {
+/** `silent` leaves the beak shut, for words that are about to be spoken aloud. */
+function say(text, silent = false) {
   $("says").textContent = text;
   $("bubble").classList.toggle("long", text.length > 140);
-  if (text.length > 2) dodo.talk(Math.min(5, 0.6 + text.length * 0.035));
+  if (text.length > 2 && !silent) dodo.talk(Math.min(5, 0.6 + text.length * 0.035));
 }
 
 function drawAll() {
@@ -170,10 +171,10 @@ async function live(event) {
   }
   if (event.kind === "death") say("…");
   else if (event.kind === "lesson") say("…");
-  else if (event.kind !== "remember" || event.data.lessons?.length) say(event.text);
+  else if (event.kind !== "remember" || event.data.lessons?.length) say(event.text, isAloud(event));
   if (event.kind === "reborn") {
     await refresh();
-    say(event.text);
+    say(event.text, isAloud(event));
   }
   if (["answer", "give_up", "error"].includes(event.kind)) await finish(event);
   // Real steps can be a few milliseconds apart. Slow the drawing down a little so people can follow.
@@ -193,12 +194,23 @@ async function finish(event) {
     await pause(250);
   }
   await refresh();
-  say(event.text);
+  say(event.text, isSpoken(event));
   busy(false);
-  if (event.ask_id === myAsk && event.kind !== "error" && $("aloud").checked) {
-    new Audio(`/api/ask/${event.ask_id}/voice`).play().catch(() => {});
-  }
+  if (isSpoken(event)) speak(event);
   setTimeout(() => { if (event.id === lastEvent) feel("idle"); }, 4000);
+}
+
+const isAloud = (event) => event.ask_id === myAsk && $("aloud").checked; // Then only its real voice moves the beak.
+const isSpoken = (event) => ["answer", "give_up"].includes(event.kind) && isAloud(event);
+
+/** Speak the answer in a small, high voice. The beak moves only while there is sound. */
+function speak(event) {
+  const voice = new Audio(`/api/ask/${event.ask_id}/voice`);
+  voice.preservesPitch = false; // Playing it faster then also makes it higher.
+  voice.playbackRate = 1.18;
+  voice.onplaying = () => dodo.talk(voice.duration / voice.playbackRate);
+  voice.onended = () => dodo.talk(0);
+  voice.play().catch(() => say(event.text)); // No sound? Then at least move the beak.
 }
 
 async function refresh() {
