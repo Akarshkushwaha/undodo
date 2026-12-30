@@ -22,6 +22,8 @@ CREATE TABLE IF NOT EXISTS events (
   id INTEGER PRIMARY KEY, ask_id INTEGER, ts REAL, kind TEXT, text TEXT, data TEXT);
 CREATE TABLE IF NOT EXISTS notes (key TEXT PRIMARY KEY, value TEXT);
 """)
+if "black_box" not in [column["name"] for column in db.execute("PRAGMA table_info(lives)")]:
+    db.execute("ALTER TABLE lives ADD COLUMN black_box TEXT")  # The flight record's file id in Box.
 
 
 def run(sql, *values):

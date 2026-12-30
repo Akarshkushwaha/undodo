@@ -9,10 +9,10 @@ GATEWAY = "http://sprite.internal/v1/gateway"
 
 
 def call(method, url, body=None, headers=None, timeout=60):
-    """Return (status, data, headers). Status 0 means the connection failed."""
+    """Return (status, data, headers). Status 0 means the connection failed. A body of bytes is sent as it is."""
     request = urllib.request.Request(
         url, method=method,
-        data=None if body is None else json.dumps(body).encode(),
+        data=body if body is None or isinstance(body, bytes) else json.dumps(body).encode(),
         # Some APIs refuse Python's default client name, so say who is calling.
         headers={"Content-Type": "application/json", "User-Agent": "undodo-pet/0.1", **(headers or {})},
     )

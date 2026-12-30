@@ -90,7 +90,7 @@ empty name and "{}".""", _data("Existing skills", listing) + "\n\n" + _data("Req
     return None, {}
 
 
-def build(request, lessons, this_life):
+def build(request, lessons, this_life, wrecks=()):
     """Write a new skill, using lessons from past lives and mistakes from this one."""
     past = [{k: m.get(k) for k in ("request", "approach", "outcome", "cause", "lesson")} for m in lessons]
     plan, model = _ask(CONFIG["models"], BODY_FACTS + f"""
@@ -128,6 +128,8 @@ Write one general, reusable skill that answers the request.
   it. Only plain() in the test may still use it, because its inputs are small. If there are no such failures, leave changed_because empty.
 - Keep the code short.""",
         "\n\n".join([_data("Lessons from past lives", past),
+                     # Plain text, because code inside JSON is full of \n marks that the model may copy.
+                     *(f"From the black box, the code that killed life {w['life']}:\n<data>\n{w['code']}\n</data>" for w in wrecks),
                      _data("Mistakes already made in this life", this_life), _data("Request", request)]),
         # Fields are written in this order, so Undodo faces its failures before it writes code.
         _schema("skill", missing=TEXT, changed_because=TEXT, approach=TEXT, name=TEXT, description=TEXT, inputs=TEXT,

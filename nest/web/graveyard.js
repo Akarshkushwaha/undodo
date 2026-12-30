@@ -19,6 +19,41 @@ function lifetime(seconds) {
   return `${Math.round(seconds / 86400)} days`;
 }
 
+/** The flight record. It is fetched from Box only when someone opens it. */
+function blackBox(life) {
+  const answer = make("dd"), button = make("button", "blackbox", "Open the black box"), inside = make("div", "record");
+  button.setAttribute("aria-expanded", "false");
+  inside.hidden = true;
+  button.onclick = async () => {
+    if (!inside.childElementCount) {
+      button.disabled = true;
+      button.textContent = "Opening…";
+      try {
+        const response = await fetch(`/api/lives/${life.number}/blackbox`), record = await response.json();
+        if (!response.ok) throw new Error(record.detail);
+        const steps = make("ol");
+        steps.append(...record.steps.map((step) => {
+          const line = make("li", step.kind);
+          line.append(make("span", "when", `${step.at.toFixed(1)} s`), make("span", "", step.text));
+          return line;
+        }));
+        inside.append(steps);
+        if (record.code) inside.append(make("p", "", "The code that killed it"), make("pre", "", record.code));
+      } catch (error) {
+        button.disabled = false;
+        button.textContent = error.message || "The black box is jammed. Try again.";
+        return;
+      }
+      button.disabled = false;
+    }
+    inside.hidden = !inside.hidden;
+    button.setAttribute("aria-expanded", String(!inside.hidden));
+    button.textContent = inside.hidden ? "Open the black box" : "Close the black box";
+  };
+  answer.append(button, inside);
+  return answer;
+}
+
 function grave(life) {
   const item = make("li", "grave");
   item.id = `life-${life.number}`;
@@ -36,6 +71,7 @@ function grave(life) {
     facts.append(make("dt", "", term), answer);
   }
   item.append(stone, facts);
+  if (life.black_box) facts.append(make("dt", "", "What really happened"), blackBox(life));
   return item;
 }
 

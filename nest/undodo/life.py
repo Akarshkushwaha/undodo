@@ -5,7 +5,7 @@ import sys
 import threading
 import time
 
-from . import body, brain, memory, store
+from . import blackbox, body, brain, memory, store
 from .config import CONFIG
 
 one_at_a_time = threading.Lock()
@@ -83,7 +83,7 @@ def _live(ask_id, request):
             else "I searched Pinecone and remember nothing like this.",
             lessons=[{k: m.get(k) for k in ("_score", "outcome", "life_number", "lesson")} for m in lessons])
 
-        plan = brain.build(request, lessons, this_life)
+        plan = brain.build(request, lessons, this_life, _open_black_boxes(say, lessons))
         if plan["missing"]:
             question = f"{plan['missing']} Ask me again with that in it."
             say("answer", question)
@@ -147,7 +147,7 @@ def _risk(say, ask_id, request, plan, lessons):
         say("injury", f"That hurt, but I'm alive: {result}", lesson=lesson)
         return outcome, result, lesson
 
-    return outcome, result, _die(say, request, plan, result, record, memory_id, checkpoint, life, lessons)
+    return outcome, result, _die(say, ask_id, request, plan, result, record, memory_id, checkpoint, life, lessons)
 
 
 def _attempt(say, request, plan, life):
@@ -186,7 +186,7 @@ def _attempt(say, request, plan, life):
     return "success", answer
 
 
-def _die(say, request, plan, cause, record, memory_id, checkpoint, life, lessons=()):
+def _die(say, ask_id, request, plan, cause, record, memory_id, checkpoint, life, lessons=()):
     """Save the lesson outside the body, then restore the body from its checkpoint."""
     say("death", cause, life=life, skill=plan["name"])
     try:
@@ -194,16 +194,48 @@ def _die(say, request, plan, cause, record, memory_id, checkpoint, life, lessons
     except RuntimeError:  # The brain may be rate-limited. The rebirth must still happen.
         lesson, epitaph = f"This approach killed me: {plan['approach']} {cause}", ""
     record.update(outcome="death", cause=cause, lesson=lesson)
+    black_box = _seal_black_box(ask_id, request, plan, cause, lesson, life)
+    if black_box:
+        record["black_box"] = black_box
     memory_id = memory.write(record, memory_id)
     say("lesson", lesson)
+    if black_box:
+        say("seal", "My last moments and the code that killed me are safe in my black box.")
     seconds = body.restore(checkpoint)
     store.run("""UPDATE lives SET died=?, request=?, skill=?, approach=?, cause=?, lesson=?,
-                 epitaph=?, checkpoint=?, restore_seconds=? WHERE number=?""", time.time(), request, plan["name"],
-              plan["approach"], cause, lesson, epitaph, checkpoint, seconds, life)
+                 epitaph=?, checkpoint=?, restore_seconds=?, black_box=? WHERE number=?""", time.time(), request, plan["name"],
+              plan["approach"], cause, lesson, epitaph, checkpoint, seconds, black_box, life)
     say("reborn", f"My body was restored in {seconds} s. This is life {store.current_life()}.")
     if not memory.wait_until_findable(request, memory_id):
         say("remember", "My newest lesson isn't searchable yet, so I may not recall it.")
     return lesson
+
+
+def _seal_black_box(ask_id, request, plan, cause, lesson, life):
+    """Send the whole flight record to Box. Trouble there must never stop the rebirth."""
+    steps = store.rows("SELECT ts, kind, text FROM events WHERE ask_id=? ORDER BY id", ask_id)
+    try:
+        return blackbox.seal({
+            "life": life, "request": request, "approach": plan["approach"], "cause": cause, "lesson": lesson,
+            "code": plan["main_py"], "test": plan["test_py"],
+            "steps": [{"at": round(s["ts"] - steps[0]["ts"], 1), "kind": s["kind"], "text": s["text"]} for s in steps]})
+    except Exception as error:
+        print(f"could not seal the black box: {error}", file=sys.stderr, flush=True)
+
+
+def _open_black_boxes(say, lessons):
+    """Read the code behind the two closest deaths, so the next plan can avoid exactly that."""
+    wrecks = []
+    for lesson in [m for m in lessons if m.get("outcome") == "death" and m.get("black_box")][:2]:
+        try:
+            found = blackbox.unseal(lesson["black_box"])
+        except Exception as error:
+            print(f"could not open a black box: {error}", file=sys.stderr, flush=True)
+            continue
+        if found.get("code"):
+            wrecks.append({"life": found.get("life"), "cause": found.get("cause"), "code": str(found["code"])[:3000]})
+            say("unseal", f"I opened the black box from life {found.get('life')} and read the code that killed me.")
+    return wrecks
 
 
 def _use_known_skill(say, ask_id, request, skill, data, verify=True):
@@ -229,7 +261,7 @@ def _use_known_skill(say, ask_id, request, skill, data, verify=True):
     life = store.current_life()
     record = {"request": request, "approach": plan["approach"], "skill_name": name, "life_number": life}
     cause = body.cause_of_death(said, reply)
-    _die(say, request, plan, cause, record, None, checkpoint, life)
+    _die(say, ask_id, request, plan, cause, record, None, checkpoint, life)
     return "death", None
 
 

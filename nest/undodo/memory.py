@@ -10,7 +10,7 @@ from .http import call_connector, connector
 
 HEADERS = {"X-Pinecone-Api-Version": "2026-10"}
 INDEX = CONFIG["pinecone_index"]
-FIELDS = ["request", "approach", "outcome", "cause", "lesson", "skill_name", "life_number", "timestamp"]
+FIELDS = ["request", "approach", "outcome", "cause", "lesson", "skill_name", "life_number", "timestamp", "black_box"]
 
 
 def _documents(action, body):

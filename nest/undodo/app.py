@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import guard, life, memory, store, voice
+from . import blackbox, guard, life, memory, store, voice
 from .config import ROOT
 
 NAP_AFTER = 300  # Seconds of quiet before a watcher is sent away, so the Sprite can sleep.
@@ -146,6 +146,19 @@ def state():
         "latest": latest[0] if latest else None,
         "events": _events("ask_id=?", latest[0]["id"]) if latest else [],
     }
+
+
+@app.get("/api/lives/{number}/blackbox")
+def black_box(number: int):
+    """The flight record of one death, straight from Box. Anyone may read it."""
+    found = store.rows("SELECT black_box FROM lives WHERE number=? AND black_box IS NOT NULL", number)
+    if not found:
+        raise HTTPException(404, "That life left no black box.")
+    guard.limit("black box", 60, 60)
+    try:
+        return blackbox.unseal(found[0]["black_box"])
+    except RuntimeError as error:
+        raise out_of_order(error, "The black box is jammed. Try again later.")
 
 
 def _events(where, value):

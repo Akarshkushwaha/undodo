@@ -29,6 +29,8 @@ const STEPS = {
   injury: { mood: "hurt" },
   death: { mood: "dead" },
   lesson: { mood: "dead", by: "Pinecone" },
+  seal: { mood: "dead", by: "Box" },
+  unseal: { mood: "think", by: "Box" },
   reborn: { mood: "reborn", by: "Sprite restore" },
   give_up: { mood: "hurt" },
   error: { mood: "hurt" },
@@ -169,8 +171,7 @@ async function live(event) {
     state.skills = [...state.skills, { name: event.data.skill, body_part: event.data.body_part, example_request: state.latest.request, created_in_life: state.life }];
     drawAll();
   }
-  if (event.kind === "death") say("…");
-  else if (event.kind === "lesson") say("…");
+  if (["death", "lesson", "seal"].includes(event.kind)) say("…");
   else if (event.kind !== "remember" || event.data.lessons?.length) say(event.text, isAloud(event));
   if (event.kind === "reborn") {
     await refresh();

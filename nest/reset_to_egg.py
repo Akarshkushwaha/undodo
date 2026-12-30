@@ -1,6 +1,6 @@
 """Turn Undodo back into an egg: forget every lesson, skill, life and request.
 
-This cannot be undone. Run inside the nest: python3 reset_to_egg.py --yes
+This cannot be undone. Old black boxes stay in Box, because its connector can't delete, but nothing uses them again. Run inside the nest: python3 reset_to_egg.py --yes
 """
 import sys
 import time

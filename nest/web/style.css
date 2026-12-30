@@ -147,6 +147,15 @@ pre { background: var(--ink); color: #fff; padding: 14px; border-radius: 12px; o
 .grave dd:last-child { margin: 0; }
 .learned { display: grid; gap: 10px; }
 .learned .patch { width: 100%; }
+.blackbox { width: 100%; padding: 14px 18px; border: 3px dashed #fff; border-radius: 16px; background: var(--ink); color: #fff; font-weight: 700; box-shadow: 0 0 0 5px var(--ink); margin: 8px 0; }
+.blackbox:hover { background: var(--red); }
+.record { display: grid; gap: 12px; padding-top: 14px; }
+.record ol { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; font-size: .9375rem; }
+.record li { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 10px; }
+.record .when { color: var(--ink-soft); text-align: right; font-variant-numeric: tabular-nums; }
+.record .death { padding-right: 14px; font-weight: 700; }
+.record .death .when { color: #ffdcdc; }
+.record pre { margin: 0; max-height: 320px; overflow: auto; }
 .proof { max-width: 62ch; margin: 64px auto 0; color: #d5dcf2; }
 
 @media (max-width: 1099px) {
