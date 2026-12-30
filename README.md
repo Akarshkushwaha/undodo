@@ -8,6 +8,8 @@
 
 ![Undodo hatches, grows a skill, runs out of memory, dies, is restored and gets the answer right](docs/demo.gif)
 
+*A real recording on the live Sprites, played at 1.5× speed. Waiting time and one question in between are cut. The times in the panel are the real ones.*
+
 Undodo starts as an egg that can do nothing. Ask it for something and it writes a skill in Python, tests it and runs it inside its own body. If the skill works, Undodo grows a body part. If the skill kills it, Undodo really dies: the Linux kernel ends the process, the body fails its health check, and a [Fly.io Sprite](https://fly.io/sprites) checkpoint brings it back.
 
 The body forgets. The memory doesn't. Every death leaves a lesson in Pinecone, outside the body, and the next life reads it before trying again.

@@ -7,3 +7,6 @@
 __pycache__/
 .venv/
 .sprite
+
+# Raw demo videos, too big for git
+recordings/
