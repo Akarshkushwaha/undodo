@@ -25,6 +25,8 @@ Only these websites can be reached, read-only, over https. Send a User-Agent hea
 - https://api.open-meteo.com/v1/forecast?latitude=48.85&longitude=2.35&current=temperature_2m
 - https://api.frankfurter.dev/v1/latest?base=USD&symbols=INR
 - https://hacker-news.firebaseio.com/v0/topstories.json and /v0/item/ID.json
+Your clock is right and zoneinfo works, so no website is needed for the time. The geocoding site gives a
+place's "timezone", such as "America/New_York".
 Every result must be worked out or fetched by the code while it runs. Never write a result you
 remember into the code, and never suggest that: it is cheating.
 Nobody has told you what your body can survive. Lessons from past lives are all you know about that.
@@ -78,6 +80,7 @@ def route(request, skills):
     answer, _ = _ask(CONFIG["small_models"], BODY_FACTS + """
 Decide whether one existing skill can fully answer the request. A skill fits when its inputs can
 express the request, even if its description uses a different place, number or currency as an example.
+Never guess an input the request does not give, such as a place: then no skill fits.
 If so, return its exact name and its
 input as a JSON object string that follows its "inputs" description. If none truly fits, return an
 empty name and "{}".""", _data("Existing skills", listing) + "\n\n" + _data("Request", request),
@@ -92,11 +95,18 @@ def build(request, lessons, this_life):
     past = [{k: m.get(k) for k in ("request", "approach", "outcome", "cause", "lesson")} for m in lessons]
     plan, model = _ask(CONFIG["models"], BODY_FACTS + f"""
 Write one general, reusable skill that answers the request.
+- Fill in missing first. If nobody could answer without a detail the person left out, such as the weather or the
+  time with no place, missing is one short, friendly question that asks for it, and the other fields can
+  be short stubs. Never guess where the person is, and never answer with UTC
+  instead of asking: the time now, or today's weather, always needs a place. If the request can be answered,
+  even with an ordinary assumption, missing is empty. Almost every request can be answered.
 - Anything specific in the request (a place, number, name, date, unit or currency) must be an input field. Never put it
   in the skill's name, description or code. "Weather in Paris" needs a skill "current_weather" with
   the input "place". name is 2 to 4 words in snake_case.
 - main_py defines run(input: dict) -> dict. The returned dict has "answer": a short, friendly,
   complete sentence with the real result. Never invent results. Raise an exception on failure.
+  Write dates and times the way people say them, such as "6:35 PM on 30 December", in the time zone of
+  the place asked about. The body's own clock is in UTC.
   Also return the raw result in a field called "value", so the test can check it.
   It must really answer the request: refusing it, or limiting the input, counts as a failure.
 - test_py defines at least one function test_something(run). run is passed in, so never import it.
@@ -112,7 +122,7 @@ Write one general, reusable skill that answers the request.
 - inputs describes the input fields in one line.
 - body_part is what the skill mostly does, one of: {json.dumps(PARTS)}.
 - approach says how it works in one sentence, including the key data structure or method.
-- Fill in changed_because first. If any lesson or mistake below ended in injury or death on a similar
+- Fill in changed_because next. If any lesson or mistake below ended in injury or death on a similar
   request, name the exact thing in it that failed (a data structure, call or assumption) and what you
   will use instead. main_py must not contain the thing that failed, not even a smaller version of
   it. Only plain() in the test may still use it, because its inputs are small. If there are no such failures, leave changed_because empty.
@@ -120,10 +130,12 @@ Write one general, reusable skill that answers the request.
         "\n\n".join([_data("Lessons from past lives", past),
                      _data("Mistakes already made in this life", this_life), _data("Request", request)]),
         # Fields are written in this order, so Undodo faces its failures before it writes code.
-        _schema("skill", changed_because=TEXT, approach=TEXT, name=TEXT, description=TEXT, inputs=TEXT,
+        _schema("skill", missing=TEXT, changed_because=TEXT, approach=TEXT, name=TEXT, description=TEXT, inputs=TEXT,
                 input_json=TEXT, body_part={"type": "string", "enum": list(PARTS)}, main_py=TEXT, test_py=TEXT), 3500,
         effort="medium" if this_life or any(m.get("outcome") != "success" for m in lessons) else "low")
     plan["model"] = model
+    if "?" not in plan["missing"]:  # Sometimes the model writes a filler such as "{}" or "none".
+        plan["missing"] = ""
     # Eyes are for reading the web, so let the code settle that, not the model.
     if "urllib" in plan["main_py"]:
         plan["body_part"] = "eyes"

@@ -78,6 +78,10 @@ def _live(ask_id, request):
             lessons=[{k: m.get(k) for k in ("_score", "outcome", "life_number", "lesson")} for m in lessons])
 
         plan = brain.build(request, lessons, this_life)
+        if plan["missing"]:
+            question = f"{plan['missing']} Ask me again with that in it."
+            say("answer", question)
+            return "done", question
         taken = {s["name"] for s in body.skills()}
         plan["name"] = _free_name(plan["name"], taken)
         say("plan", plan["approach"], skill=plan["name"], body_part=plan["body_part"],
@@ -149,7 +153,9 @@ def _attempt(say, request, plan, life):
             return "death", body.cause_of_death(said, reply)
         if status != 200 or not reply.get("ok"):
             return "injury", str(reply.get("error", f"status {status}"))[:500]
-    answer = str(reply["result"]["answer"])
+    answer = str(reply["result"].get("answer") or "")
+    if not answer:
+        return "injury", "My skill finished without an answer."
     value = str(reply["result"].get("value", ""))
     if len(value) >= 5 and value in plan["main_py"].replace("_", ""):
         return "injury", "I wrote the answer into my code instead of working it out. That's cheating."

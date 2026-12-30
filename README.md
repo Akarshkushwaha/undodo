@@ -23,7 +23,7 @@ Built for [Fly.io Hack-mas 2026](https://fly.io/hackmas).
 1. **Hear.** You type or talk. Deepgram turns speech into text.
 2. **Route.** If a skill it already has can answer, it takes a checkpoint and runs that one. Nothing new grows, but an old skill can still kill it.
 3. **Remember.** It searches Pinecone for lessons from past lives on anything similar.
-4. **Plan.** A model on Groq writes a small skill and a test. If a past life died on something similar, it must first name what failed and what it will use instead.
+4. **Plan.** A model on Groq writes a small skill and a test. If a past life died on something similar, it must first name what failed and what it will use instead. If you left out something it can't guess, such as a city for the weather, it asks you instead.
 5. **Write a diary, then checkpoint.** It saves what it is about to try in Pinecone, then checkpoints the body. The diary comes first so a crash can't erase it.
 6. **Install, test, run.** After every step the nest asks the body for its health.
 7. **One of three things happens.**
