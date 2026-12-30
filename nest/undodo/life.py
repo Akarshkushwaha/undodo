@@ -154,7 +154,7 @@ def _attempt(say, request, plan, life):
     if len(value) >= 5 and value in plan["main_py"].replace("_", ""):
         return "injury", "I wrote the answer into my code instead of working it out. That's cheating."
     say("check", "Did I answer the right question?")
-    problem = brain.check(request, plan["input"], answer)
+    problem = brain.check(request, plan["input"], reply["result"])
     if problem:
         return "injury", f"I answered the wrong question. {problem}"
     return "success", answer
@@ -190,7 +190,7 @@ def _use_known_skill(say, ask_id, request, skill, data, verify=True):
     alive, said = body.alive()
     if alive and status == 200 and reply.get("ok"):
         answer = str(reply["result"]["answer"])
-        problem = brain.check(request, data, answer) if verify else ""
+        problem = brain.check(request, data, reply["result"]) if verify else ""
         if problem:
             say("injury", f"My old skill answered the wrong question. {problem}")
             return "injury", None
