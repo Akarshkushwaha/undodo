@@ -22,6 +22,6 @@ while empty < 4:
     time.sleep(0.5)
 for skill in body.skills():
     body.post("/remove", {"name": skill["name"]})
-for table in ("events", "asks", "lives", "notes"):
+for table in ("events", "asks", "lives", "notes", "skills"):
     store.run(f"DELETE FROM {table}")
 print("Undodo is an egg again. Skills:", len(body.skills()), "Life:", store.current_life())

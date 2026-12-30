@@ -13,7 +13,8 @@ KEY = Path("/home/sprite/undodo-data/local-key").read_text()
 
 def get(path, body=None):
     data = json.dumps(body).encode() if body else None
-    request = urllib.request.Request(API + path, data, {"Content-Type": "application/json", "X-Passcode": KEY})
+    request = urllib.request.Request(API + path, data, {
+        "Content-Type": "application/json", "X-Passcode": KEY, "Cookie": f"__Host-visitor={KEY}"})
     return urllib.request.urlopen(request, timeout=60)
 
 

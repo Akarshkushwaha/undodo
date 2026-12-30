@@ -15,6 +15,7 @@ DATA = Path(DB_PATH).parent
 PASSCODE_HASH = DATA / "passcode.sha256"  # Written by scripts/set_passcode.sh.
 KEEPER = DATA / "keeper-account"  # The WorkOS user id of the keeper. Delete it to go back to the passcode.
 SESSION = "__Host-session"
+VISITOR = "__Host-visitor"  # A random number that tells one browser from another. No sign-up needed.
 LOCAL_KEY = DATA / "local-key"  # Lets scripts inside the nest ask without the passcode.
 
 DATA.mkdir(parents=True, exist_ok=True)
@@ -34,10 +35,16 @@ def limit(key, times, seconds, sorry="Too many tries just now. Wait a minute."):
     calls.append(now)
 
 
-def visitor(request):
+def address(request):
     """The address the Sprite's proxy saw, so one visitor can't use up everyone's share."""
     forwarded = request.headers.get("x-forwarded-for", "").split(",")[-1].strip()
     return request.headers.get("fly-client-ip") or forwarded or "someone"
+
+
+def owner(request):
+    """Whose browser this is, or None. Only a hash is stored, so the notebook can't be used to pose as someone."""
+    cookie = request.cookies.get(VISITOR, "")
+    return fingerprint(cookie) if len(cookie) >= 32 else None
 
 
 def fingerprint(secret):

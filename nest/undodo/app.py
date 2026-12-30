@@ -1,11 +1,12 @@
 """The nest's web server: the pages, the API and the live stream of thoughts."""
 import asyncio
 import json
+import secrets
 import sys
 import threading
 import time
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -20,6 +21,7 @@ PER_HOUR = 40  # Questions and re-runs from all visitors together, because each 
 MAX_QUESTION = 4000  # Bytes. A 500-character question fits easily.
 MAX_WATCHERS = 200  # Later visitors still get the page, just not the live stream.
 watchers = set()
+MINE = "(owner='' OR owner=?)"  # Public, or this visitor's own.
 
 app = FastAPI(title="Undodo", docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(GZipMiddleware, minimum_size=2000, compresslevel=5)  # Phones download a quarter of the 3D code this way.
@@ -49,7 +51,7 @@ async def safety_headers(request, call_next):
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; media-src 'self' blob:; img-src 'self' data:; frame-ancestors 'none'")
     response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["Cache-Control"] = "no-cache"
+    response.headers["Cache-Control"] = "private, no-cache"
     return response
 
 
@@ -66,16 +68,18 @@ def out_of_order(error, text):
 def check_room(request):
     """Only one question runs at a time, and each hour has only so many for visitors."""
     if life.one_at_a_time.locked():
-        raise HTTPException(409, "Undodo is busy. Watch it finish first.")
+        raise HTTPException(409, "Undodo is busy with another question. Try again in a few seconds.")
+    if not guard.owner(request):
+        raise HTTPException(400, "Undodo needs a cookie to keep your questions private. Allow cookies and reload.")
     if guard.is_keeper(request):
         return
     if store.rows("SELECT COUNT(*) AS n FROM asks WHERE asked > ?", time.time() - 3600)[0]["n"] >= PER_HOUR:
         raise HTTPException(429, "Undodo is tired. Try again within the hour.")
 
 
-def start(request, again=None):
-    ask_id = store.run("INSERT INTO asks (request, status, asked) VALUES (?, 'working', ?)", request, time.time())
-    threading.Thread(target=life.handle, args=(ask_id, request, again), daemon=True).start()
+def start(request, owner, again=None):
+    ask_id = store.run("INSERT INTO asks (request, status, asked, owner) VALUES (?, 'working', ?, ?)", request, time.time(), owner)
+    threading.Thread(target=life.handle, args=(ask_id, request, owner, again), daemon=True).start()
     return {"id": ask_id}
 
 
@@ -84,20 +88,24 @@ def ask(ask: Ask, request: Request):
     """Anyone may ask for anything, a few new questions an hour. The keeper has no limit."""
     check_room(request)
     if not guard.is_keeper(request):
-        guard.limit(f"ask {guard.visitor(request)}", 5, 3600,
+        guard.limit(f"ask {guard.address(request)}", 5, 3600,
                     "That's five new questions this hour. Press a skill it knows, or come back later.")
-    return start(ask.request.strip())
+    return start(ask.request.strip(), guard.owner(request))
+
+
+def my_skills(request):
+    return life.visible(store.read_note("skills", []), guard.owner(request))
 
 
 @app.post("/api/skills/{name}/again")
 def again(name: str, request: Request):
     """Anyone may re-run a finished skill, a few times a minute."""
-    skill = next((s for s in store.read_note("skills", []) if s["name"] == name), None)
+    skill = next((s for s in my_skills(request) if s["name"] == name), None)
     if not skill:
         raise HTTPException(404, "Undodo doesn't know that skill.")
     check_room(request)
     guard.limit("again", 6, 60)
-    return start(skill["example_request"], again=skill)
+    return start(skill["example_request"], guard.owner(request), again=skill)
 
 
 @app.post("/api/keeper")
@@ -151,7 +159,7 @@ def log_out(request: Request):
 async def hear(request: Request):
     """Turn a recording into text. The page then sends the text like any other request."""
     if not guard.is_keeper(request):
-        guard.limit(f"hear {guard.visitor(request)}", 10, 3600, "My ears need a rest. Type to me instead.")
+        guard.limit(f"hear {guard.address(request)}", 10, 3600, "My ears need a rest. Type to me instead.")
         guard.limit("hear", 60, 3600, "My ears need a rest. Type to me instead.")
     kind = request.headers.get("content-type", "")
     audio = bytearray()
@@ -169,16 +177,18 @@ async def hear(request: Request):
 
 
 @app.get("/api/ask/{ask_id}")
-def get_ask(ask_id: int):
-    found = store.rows("SELECT * FROM asks WHERE id=?", ask_id)
+def get_ask(ask_id: int, request: Request):
+    """Someone else's question looks exactly like one that doesn't exist."""
+    found = store.rows(f"SELECT id, request, status, answer, asked, finished FROM asks WHERE id=? AND {MINE}",
+                       ask_id, guard.owner(request))
     if not found:
         raise HTTPException(404)
     return found[0]
 
 
 @app.get("/api/ask/{ask_id}/voice")
-def get_voice(ask_id: int):
-    found = get_ask(ask_id)
+def get_voice(ask_id: int, request: Request):
+    found = get_ask(ask_id, request)
     if found["status"] not in ("done", "gave_up"):
         raise HTTPException(404)
     try:
@@ -187,23 +197,33 @@ def get_voice(ask_id: int):
         raise out_of_order(error, "I've lost my voice for now.")
 
 
+def without_owner(thing):
+    return {k: v for k, v in thing.items() if k != "owner"}
+
+
 @app.get("/api/state")
-def state():
-    """Everything the pages need. Reads only the nest's notebook, so it never wakes the body."""
-    latest = store.rows("SELECT id, request, status, answer, asked FROM asks ORDER BY id DESC LIMIT 1")
+def state(request: Request, response: Response):
+    """Everything the pages need: what is public, and what this visitor did. It never wakes the body."""
+    owner = guard.owner(request)
+    if not owner:
+        response.set_cookie(guard.VISITOR, secrets.token_urlsafe(32), max_age=365 * 86400, **COOKIE)
+    # A visitor's own newest question, or else the newest public one.
+    latest = store.rows(f"SELECT id, request, status, answer, asked FROM asks WHERE {MINE} ORDER BY owner='', id DESC LIMIT 1", owner)
+    lives = store.rows(f"SELECT * FROM lives WHERE died IS NOT NULL AND {MINE} ORDER BY number DESC", owner)
     return {
         "life": store.current_life(),
-        "skills": store.read_note("skills", []),
-        "graveyard": store.rows("SELECT * FROM lives WHERE died IS NOT NULL ORDER BY number DESC"),
+        "skills": [without_owner(skill) for skill in my_skills(request)],
+        "graveyard": [without_owner(life) for life in lives],
         "latest": latest[0] if latest else None,
         "events": _events("ask_id=?", latest[0]["id"]) if latest else [],
     }
 
 
 @app.get("/api/lives/{number}/blackbox")
-def black_box(number: int):
-    """The flight record of one death, straight from Box. Anyone may read it."""
-    found = store.rows("SELECT black_box FROM lives WHERE number=? AND black_box IS NOT NULL", number)
+def black_box(number: int, request: Request):
+    """The flight record of one death, straight from Box, if this visitor may see that life."""
+    found = store.rows(f"SELECT black_box FROM lives WHERE number=? AND black_box IS NOT NULL AND {MINE}",
+                       number, guard.owner(request))
     if not found:
         raise HTTPException(404, "That life left no black box.")
     guard.limit("black box", 60, 60)
@@ -213,16 +233,17 @@ def black_box(number: int):
         raise out_of_order(error, "The black box is jammed. Try again later.")
 
 
-def _events(where, value):
-    found = store.rows(f"SELECT * FROM events WHERE {where} ORDER BY id LIMIT 300", value)
+def _events(where, *values):
+    found = store.rows(f"SELECT * FROM events WHERE {where} ORDER BY id LIMIT 300", *values)
     return [{**row, "data": json.loads(row["data"])} for row in found]
 
 
 @app.get("/api/events")
-async def events(after: int = 0):
-    """Live thoughts, as Server-Sent Events. An open stream keeps the Sprite awake, so quiet ones end."""
+async def events(request: Request, after: int = 0):
+    """Live thoughts about this visitor's own questions, as Server-Sent Events. An open stream keeps the Sprite awake, so quiet ones end."""
     if len(watchers) >= MAX_WATCHERS:
         raise HTTPException(503, "Too many people are watching.")
+    owner = guard.owner(request) or "nobody"
 
     async def stream():
         me = object()
@@ -230,7 +251,7 @@ async def events(after: int = 0):
         try:
             last, quiet_since, beat = after, time.monotonic(), 0
             while time.monotonic() - quiet_since < NAP_AFTER:
-                for row in _events("id>?", last):
+                for row in _events("id>? AND ask_id IN (SELECT id FROM asks WHERE owner=?)", last, owner):
                     last, quiet_since = row["id"], time.monotonic()
                     yield f"id: {last}\ndata: {json.dumps(row)}\n\n"
                 beat += 1

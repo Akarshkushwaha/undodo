@@ -148,7 +148,8 @@ The body runs code that an AI wrote a second ago, so nothing in it is trusted.
 - **Hard limits.** 256 MB of memory, no swap, 20 seconds, 64 processes, 50 MB per file and 20,000 characters of output. The disk is read-only except for its own folder.
 - **It can't act on the outside world.** It can't send messages, log in, buy or delete anything.
 - **Data is not instructions.** Web pages, past lessons, black boxes and requests are marked as data in every prompt, and the page shows them as plain text.
-- **Anyone can ask, within limits.** Visitors get five new questions an hour each, and 40 questions and re-runs an hour between them. A small model screens each question first, so abuse isn't shown on the page. Skills run in the body, which holds no secrets. The keeper has no hourly limit and signs in through [WorkOS](https://workos.com) AuthKit. The login uses PKCE, so no WorkOS key exists anywhere in the project. The keeper types a passcode once to link their account, and after that the passcode opens nothing. Undodo stores a WorkOS user id and hashes of the session and passcode, never an email.
+- **Anyone can ask, within limits.** Visitors get five new questions an hour each, and 40 questions and re-runs an hour between them. Skills run in the body, which holds no secrets. The keeper has no hourly limit and signs in through [WorkOS](https://workos.com) AuthKit. The login uses PKCE, so no WorkOS key exists anywhere in the project. The keeper types a passcode once to link their account, and after that the passcode opens nothing. Undodo stores a WorkOS user id and hashes of the session and passcode, never an email.
+- **Questions are private, without a sign-up.** A random cookie tells browsers apart. The page, the live stream, the voice, the graveyard, the black boxes and the lessons Undodo recalls are limited to the public first run and that visitor's own. Questions aren't saved with the skills in the shared body. The keeper runs the servers, so the keeper could still read them.
 - **Spend limits** on both Sprites.
 
 ## Known limits
@@ -158,8 +159,8 @@ The body runs code that an AI wrote a second ago, so nothing in it is trusted.
 - **It doesn't always recover.** Some runs die twice, and some give up.
 - **Free Groq limits** are 100 requests a day for each model. When they run out it can't learn anything new. Re-running a finished skill doesn't use Groq unless it kills the body, because then Groq writes the lesson. Groq also limits tokens, which can run out first.
 - **It has a small monthly budget:** $2.50 for the nest and $1.50 for the body. If the nest runs out, the page is unavailable until the keeper raises the limit or a new month starts (UTC). If the body runs out, you can look around but not run skills.
-- **Skills share one process and one folder,** so a badly behaved skill can change the others.
-- **One request at a time.** Everyone watches the same dodo.
+- **Skills share one process and one folder,** so a badly behaved skill can read or change the code of the others.
+- **One request at a time.** Everyone shares one body, so its life number goes up when anyone's question kills it.
 - **Skills use Python's standard library only.**
 - **Speech recognition** mishears unusual words such as "Recamán".
 - **The big dodo needs WebGL.** Without it the page still works, but shows only the logo.

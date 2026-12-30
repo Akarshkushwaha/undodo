@@ -43,22 +43,22 @@ def write(record, record_id=None):
     return record_id
 
 
-def recall(request, top_k=5):
-    """Find finished lessons related to a request, best match first."""
+def recall(request, owner, top_k=5):
+    """Find finished lessons related to a request, best match first: this visitor's own and the public ones."""
     data = _documents("search", {
         "top_k": top_k,
         "score_by": [{"type": "embed", "fields": ["text"], "query": request[:2000]}],
-        "filter": {"outcome": {"$in": ["success", "injury", "death"]}},
+        "filter": {"outcome": {"$in": ["success", "injury", "death"]}, "owner": {"$in": ["everyone", owner]}},
         "include_fields": FIELDS,
     })
     return [m for m in data["matches"] if m["_score"] >= CONFIG["recall_min_score"]]
 
 
-def wait_until_findable(request, record_id, seconds=15):
+def wait_until_findable(request, owner, record_id, seconds=15):
     """New lessons take about a second to become searchable. Don't be reborn before then."""
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
-        if any(m["_id"] == record_id for m in recall(request, top_k=20)):
+        if any(m["_id"] == record_id for m in recall(request, owner, top_k=20)):
             return True
         time.sleep(0.5)
     return False

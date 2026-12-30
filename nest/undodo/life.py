@@ -11,13 +11,13 @@ from .config import CONFIG
 one_at_a_time = threading.Lock()
 
 
-def handle(ask_id, request, again=None):
+def handle(ask_id, request, owner, again=None):
     """Answer one request in its own thread. `again` is a finished skill to simply run again."""
     with one_at_a_time:
         # Without this the nest would fall asleep mid-thought when nobody is watching.
         subprocess.run(["sprite-env", "keep-awake", "--for", "15m"], capture_output=True)
         try:
-            status, answer = _do_again(ask_id, request, again) if again else _live(ask_id, request)
+            status, answer = _do_again(ask_id, request, owner, again) if again else _live(ask_id, request, owner)
         except Exception as error:
             # The page is public, so the details go to the nest's own log.
             print(f"ask {ask_id} failed: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
@@ -39,43 +39,49 @@ def handle(ask_id, request, again=None):
 def remember_skills():
     """Keep a copy of the skill list, so opening the page never has to wake the body."""
     try:
-        usable = {"name", "description", "approach", "example_request", "example_input"}
-        store.note("skills", [s for s in body.skills() if s.get("body_part") in brain.PARTS and usable <= s.keys()])
-    except Exception as error:  # Skills can write to that list, so it may hold anything.
+        store.note("skills", _skills_in_body())
+    except Exception as error:  # Skills can write to that folder, so it may hold anything.
         print(f"could not read the skills: {error}", file=sys.stderr, flush=True)
 
 
-def _do_again(ask_id, request, skill):
+def _skills_in_body():
+    """Which skills are there comes from the body. What they are, and whose, comes from the nest's notebook:
+    every skill can read and change the body's folder, so nobody's question is kept there."""
+    there = {s.get("name") for s in body.skills()}
+    return [{**json.loads(row["info"]), "owner": row["owner"]}
+            for row in store.rows("SELECT * FROM skills ORDER BY name") if row["name"] in there]
+
+
+def visible(things, owner):
+    """Only what is public or belongs to this visitor."""
+    return [thing for thing in things if thing["owner"] in ("", owner)]
+
+
+def _do_again(ask_id, request, owner, skill):
     """Visitors may re-run a finished skill, but only with the input it already handled."""
     say = lambda kind, text, **data: store.event(ask_id, kind, text, **data)
-    say("hear", f"A visitor asked again: {request}")
+    say("hear", f"You asked again: {request}")
     if not body.alive()[0]:
         raise body.BodyError("my body was already unwell before I started")
-    outcome, answer = _use_known_skill(say, ask_id, request, skill, skill["example_input"], verify=False)
+    outcome, answer = _use_known_skill(say, ask_id, request, owner, skill, skill["example_input"], verify=False)
     if outcome == "success":
         return "done", answer
     say("give_up", "That worked before, but not this time.")
     return "gave_up", "That worked before, but not this time."
 
 
-def _live(ask_id, request):
+def _live(ask_id, request, owner):
     say = lambda kind, text, **data: store.event(ask_id, kind, text, **data)
-    if brain.unfit(request):
-        store.run("UPDATE asks SET request='(hidden)' WHERE id=?", ask_id)
-        say("hear", "Someone said something I won't repeat.")
-        answer = "I won't put that on my page. Ask me something else."
-        say("answer", answer)
-        return "done", answer
     say("hear", f"I heard: {request}")
     if not body.alive()[0]:
         raise body.BodyError("my body was already unwell before I started")
 
-    skills = body.skills()
+    skills = visible(_skills_in_body(), owner)
     if skills:
         name, data = brain.route(request, skills)
         if name:
             skill = next(s for s in skills if s["name"] == name)
-            outcome, result = _use_known_skill(say, ask_id, request, skill, data)
+            outcome, result = _use_known_skill(say, ask_id, request, owner, skill, data)
             if outcome == "success":
                 return "done", result
     else:
@@ -84,7 +90,7 @@ def _live(ask_id, request):
     this_life = []  # Short-term memory: lost at death, like everything in the body.
     injuries = deaths = 0
     while True:
-        lessons = memory.recall(request)
+        lessons = memory.recall(request, owner)
         say("remember", f"I found {len(lessons)} related lesson{'s' * (len(lessons) > 1)} in Pinecone." if lessons
             else "I searched Pinecone and remember nothing like this.",
             lessons=[{k: m.get(k) for k in ("_score", "outcome", "life_number", "lesson")} for m in lessons])
@@ -99,7 +105,7 @@ def _live(ask_id, request):
         say("plan", plan["approach"], skill=plan["name"], body_part=plan["body_part"],
             changed_because=plan["changed_because"], model=plan["model"], code=plan["main_py"], test=plan["test_py"])
 
-        outcome, result, lesson = _risk(say, ask_id, request, plan, lessons)
+        outcome, result, lesson = _risk(say, ask_id, request, owner, plan, lessons)
         if outcome == "success":
             return "done", result
         if outcome == "injury":
@@ -123,21 +129,24 @@ def _save_body(say, ask_id):
     return checkpoint
 
 
-def _risk(say, ask_id, request, plan, lessons):
+def _risk(say, ask_id, request, owner, plan, lessons):
     """Diary first, then checkpoint, then try. Returns (outcome, result, lesson)."""
     life = store.current_life()
     record = {"request": request, "approach": plan["approach"], "outcome": "trying", "cause": "",
-              "lesson": "", "skill_name": plan["name"], "life_number": life}
+              "lesson": "", "skill_name": plan["name"], "life_number": life, "owner": owner}
     memory_id = memory.write(record)
     say("diary", "Before any risk, I wrote down what I'm about to try.")
 
     checkpoint = _save_body(say, ask_id)
 
-    outcome, result = _attempt(say, request, plan, life)
+    outcome, result = _attempt(say, request, plan)
     if outcome == "success":
         record.update(outcome="success", lesson=f"This worked: {plan['approach']}")
         memory.write(record, memory_id)
-        say("grow", f"It works! I {_grown(plan['body_part'])}.", body_part=plan["body_part"], skill=plan["name"])
+        info = {k: plan[k] for k in ("name", "description", "inputs", "body_part", "approach")}
+        info.update(created_in_life=life, example_request=request, example_input=plan["input"])
+        store.run("INSERT OR REPLACE INTO skills VALUES (?,?,?)", plan["name"], owner, json.dumps(info))
+        say("grow", f"It works! I {_grown(plan['body_part'], owner)}.", body_part=plan["body_part"], skill=plan["name"])
         try:
             _save_body(say, ask_id)  # So a later recovery can't lose the new skill.
         except Exception as error:
@@ -153,16 +162,15 @@ def _risk(say, ask_id, request, plan, lessons):
         say("injury", f"That hurt, but I'm alive: {result}", lesson=lesson)
         return outcome, result, lesson
 
-    return outcome, result, _die(say, ask_id, request, plan, result, record, memory_id, checkpoint, life, lessons)
+    return outcome, result, _die(say, ask_id, request, owner, plan, result, record, memory_id, checkpoint, life, lessons)
 
 
-def _attempt(say, request, plan, life):
+def _attempt(say, request, plan):
     """Install, test, then do the real job. The body's health decides life or death."""
     skill = {k: plan[k] for k in ("name", "description", "inputs", "body_part", "approach")}
     steps = [
         ("install", "I'm putting the new skill into my body.", "/install",
-         {"skill": {**skill, "created_in_life": life, "example_request": request,
-                    "example_input": plan["input"]}, "main_py": plan["main_py"], "test_py": plan["test_py"]}),
+         {"skill": skill, "main_py": plan["main_py"], "test_py": plan["test_py"]}),
         ("test", "I'm testing it.", "/test", {"name": plan["name"]}),
         ("run", "The test passed. Now the real thing.", "/run", {"name": plan["name"], "input": plan["input"]}),
     ]
@@ -192,7 +200,7 @@ def _attempt(say, request, plan, life):
     return "success", answer
 
 
-def _die(say, ask_id, request, plan, cause, record, memory_id, checkpoint, life, lessons=()):
+def _die(say, ask_id, request, owner, plan, cause, record, memory_id, checkpoint, life, lessons=()):
     """Save the lesson outside the body, then restore the body from its checkpoint."""
     say("death", cause, life=life, skill=plan["name"])
     try:
@@ -209,10 +217,10 @@ def _die(say, ask_id, request, plan, cause, record, memory_id, checkpoint, life,
         say("seal", "My last moments and the code that killed me are safe in my black box.")
     seconds = body.restore(checkpoint)
     store.run("""UPDATE lives SET died=?, request=?, skill=?, approach=?, cause=?, lesson=?,
-                 epitaph=?, checkpoint=?, restore_seconds=?, black_box=? WHERE number=?""", time.time(), request, plan["name"],
-              plan["approach"], cause, lesson, epitaph, checkpoint, seconds, black_box, life)
+                 epitaph=?, checkpoint=?, restore_seconds=?, black_box=?, owner=? WHERE number=?""", time.time(), request, plan["name"],
+              plan["approach"], cause, lesson, epitaph, checkpoint, seconds, black_box, owner, life)
     say("reborn", f"My body was restored in {seconds} s. This is life {store.current_life()}.")
-    if not memory.wait_until_findable(request, memory_id):
+    if not memory.wait_until_findable(request, owner, memory_id):
         say("remember", "My newest lesson isn't searchable yet, so I may not recall it.")
     return lesson
 
@@ -244,7 +252,7 @@ def _open_black_boxes(say, lessons):
     return wrecks
 
 
-def _use_known_skill(say, ask_id, request, skill, data, verify=True):
+def _use_known_skill(say, ask_id, request, owner, skill, data, verify=True):
     """A known skill can still kill the body with a new input, so checkpoint first."""
     name = skill["name"]
     say("route", f"I already know how: {name}.", skill=name)
@@ -265,9 +273,9 @@ def _use_known_skill(say, ask_id, request, skill, data, verify=True):
 
     plan = {"name": name, "approach": skill["approach"], "input": data, "main_py": "", "test_py": ""}
     life = store.current_life()
-    record = {"request": request, "approach": plan["approach"], "skill_name": name, "life_number": life}
+    record = {"request": request, "approach": plan["approach"], "skill_name": name, "life_number": life, "owner": owner}
     cause = body.cause_of_death(said, reply)
-    _die(say, ask_id, request, plan, cause, record, None, checkpoint, life)
+    _die(say, ask_id, request, owner, plan, cause, record, None, checkpoint, life)
     return "death", None
 
 
@@ -281,9 +289,9 @@ def _make_sure_body_is_alive(ask_id):
         store.event(ask_id, "reborn", "My body was restored after an error.")
 
 
-def _grown(part):
+def _grown(part, owner):
     """"grew a tail" or "got glasses", and "grew another tail" or "polished my glasses" the next time."""
-    already = any(s["body_part"] == part for s in store.read_note("skills", []))
+    already = any(s["body_part"] == part for s in visible(store.read_note("skills", []), owner))
     if part == "glasses":
         return "polished my glasses" if already else "got glasses"
     if part in ("tail", "antenna"):
