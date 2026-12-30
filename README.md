@@ -87,7 +87,7 @@ Only the nest can use these. Each one is limited to Sprites whose name starts wi
 | --- | --- |
 | **Groq** (Custom API) | `gpt-oss-120b` writes skills and lessons, with `gpt-oss-20b` and `qwen3.8-27b` as backups. `gpt-oss-20b` also picks existing skills and checks that the answer fits the question |
 | **Pinecone** | Stores one record per attempt and finds related lessons by meaning. Pinecone makes the embeddings itself |
-| **Deepgram** | `nova-3` for listening, `aura-2-luna-en` for speaking |
+| **Deepgram** | `nova-3` for listening, `aura-2-aurora-en` for speaking |
 
 ## Set it up from zero
 
