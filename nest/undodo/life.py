@@ -60,6 +60,12 @@ def _do_again(ask_id, request, skill):
 
 def _live(ask_id, request):
     say = lambda kind, text, **data: store.event(ask_id, kind, text, **data)
+    if brain.unfit(request):
+        store.run("UPDATE asks SET request='(hidden)' WHERE id=?", ask_id)
+        say("hear", "Someone said something I won't repeat.")
+        answer = "I won't put that on my page. Ask me something else."
+        say("answer", answer)
+        return "done", answer
     say("hear", f"I heard: {request}")
     if not body.alive()[0]:
         raise body.BodyError("my body was already unwell before I started")

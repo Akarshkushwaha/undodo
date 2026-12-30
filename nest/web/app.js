@@ -291,7 +291,7 @@ $("ask").onsubmit = async (submit) => {
   }
 };
 
-/** Show the way in that fits: ask, sign in, or type the passcode once to link the account. */
+/** Anyone may ask. This shows the keeper's way in: sign in, or type the passcode once to link the account. */
 async function whoAmI() {
   let me = await api("/me");
   if (me.keeper && me.signed_in && !me.linked) { // This browser already knows the passcode, so link right away.
@@ -299,9 +299,9 @@ async function whoAmI() {
     me = await api("/me");
   }
   if (me.linked) localStorage.removeItem("passcode"); // It opens nothing any more.
-  $("ask").hidden = !me.keeper;
   $("visitor").hidden = me.keeper;
-  $("leave").hidden = $("sign-out").hidden = !me.signed_in;
+  $("sign-out").hidden = !me.signed_in;
+  $("leave").hidden = !(me.keeper && me.signed_in);
   $("sign-in").hidden = me.signed_in;
   $("keeper").hidden = me.linked;
   $("who").textContent = !me.signed_in ? (me.linked ? "" : "Sign in, or use the passcode.")

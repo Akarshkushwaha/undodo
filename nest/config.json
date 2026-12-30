@@ -1,6 +1,7 @@
 {
   "models": ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"],
   "small_models": ["openai/gpt-oss-20b", "openai/gpt-oss-120b"],
+  "screen_models": ["qwen/qwen3.8-27b", "openai/gpt-oss-20b"],
   "groq_connector_name": "groq",
   "pinecone_index": "undodo-memory",
   "pinecone_namespace": "lessons",

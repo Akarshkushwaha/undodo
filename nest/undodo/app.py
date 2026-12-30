@@ -16,7 +16,8 @@ from .config import ROOT
 
 NAP_AFTER = 300  # Seconds of quiet before a watcher is sent away, so the Sprite can sleep.
 MAX_AUDIO = 3_000_000
-RUNS_PER_HOUR = 20
+PER_HOUR = 40  # Questions and re-runs from all visitors together, because each costs something.
+MAX_QUESTION = 4000  # Bytes. A 500-character question fits easily.
 MAX_WATCHERS = 200  # Later visitors still get the page, just not the live stream.
 watchers = set()
 
@@ -39,9 +40,10 @@ store.run("UPDATE asks SET status='error', answer='I was interrupted.' WHERE sta
 
 @app.middleware("http")
 async def safety_headers(request, call_next):
-    # Refuse strangers before their message is read, so a giant one can't fill the memory.
-    if request.url.path == "/api/ask" and not guard.is_keeper(request):
-        response = JSONResponse({"detail": "Only its keeper can ask for new things."}, 401)
+    # Refuse a giant message before it is read, so it can't fill the memory.
+    length = request.headers.get("content-length", "")
+    if request.url.path == "/api/ask" and not (length.isdigit() and int(length) <= MAX_QUESTION):
+        response = JSONResponse({"detail": "That question is too long."}, 413)
     else:
         response = await call_next(request)
     response.headers["Content-Security-Policy"] = (
@@ -61,9 +63,17 @@ def out_of_order(error, text):
     return HTTPException(502, text)
 
 
-def start(request, again=None):
+def check_room(request):
+    """Only one question runs at a time, and each hour has only so many for visitors."""
     if life.one_at_a_time.locked():
         raise HTTPException(409, "Undodo is busy. Watch it finish first.")
+    if guard.is_keeper(request):
+        return
+    if store.rows("SELECT COUNT(*) AS n FROM asks WHERE asked > ?", time.time() - 3600)[0]["n"] >= PER_HOUR:
+        raise HTTPException(429, "Undodo is tired. Try again within the hour.")
+
+
+def start(request, again=None):
     ask_id = store.run("INSERT INTO asks (request, status, asked) VALUES (?, 'working', ?)", request, time.time())
     threading.Thread(target=life.handle, args=(ask_id, request, again), daemon=True).start()
     return {"id": ask_id}
@@ -71,8 +81,11 @@ def start(request, again=None):
 
 @app.post("/api/ask")
 def ask(ask: Ask, request: Request):
-    """Ask for anything. This can write new skills, so only the keeper may do it."""
-    guard.require_keeper(request)
+    """Anyone may ask for anything, a few new questions an hour. The keeper has no limit."""
+    check_room(request)
+    if not guard.is_keeper(request):
+        guard.limit(f"ask {guard.visitor(request)}", 5, 3600,
+                    "That's five new questions this hour. Press a skill it knows, or come back later.")
     return start(ask.request.strip())
 
 
@@ -82,11 +95,7 @@ def again(name: str, request: Request):
     skill = next((s for s in store.read_note("skills", []) if s["name"] == name), None)
     if not skill:
         raise HTTPException(404, "Undodo doesn't know that skill.")
-    if life.one_at_a_time.locked():
-        raise HTTPException(409, "Undodo is busy. Watch it finish first.")
-    # Each run costs a little money, so an hour holds only so many.
-    if store.rows("SELECT COUNT(*) AS n FROM asks WHERE asked > ?", time.time() - 3600)[0]["n"] >= RUNS_PER_HOUR:
-        raise HTTPException(429, "Undodo is tired. Try again within the hour.")
+    check_room(request)
     guard.limit("again", 6, 60)
     return start(skill["example_request"], again=skill)
 
@@ -141,7 +150,9 @@ def log_out(request: Request):
 @app.post("/api/hear")
 async def hear(request: Request):
     """Turn a recording into text. The page then sends the text like any other request."""
-    guard.require_keeper(request)
+    if not guard.is_keeper(request):
+        guard.limit(f"hear {guard.visitor(request)}", 10, 3600, "My ears need a rest. Type to me instead.")
+        guard.limit("hear", 60, 3600, "My ears need a rest. Type to me instead.")
     kind = request.headers.get("content-type", "")
     audio = bytearray()
     async for chunk in request.stream():

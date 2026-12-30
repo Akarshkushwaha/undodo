@@ -1,4 +1,4 @@
-"""Who may do what. Anyone can watch; only the keeper can ask for new skills."""
+"""Who may do what. Anyone can watch and ask; visitors get a fair share, the keeper has no limit."""
 import hashlib
 import hmac
 import secrets
@@ -24,14 +24,20 @@ LOCAL_KEY.chmod(0o600)
 recent = defaultdict(deque)
 
 
-def limit(key, times, seconds):
+def limit(key, times, seconds, sorry="Too many tries just now. Wait a minute."):
     """Allow only so many calls in a period."""
     now, calls = time.monotonic(), recent[key]
     while calls and now - calls[0] > seconds:
         calls.popleft()
     if len(calls) >= times:
-        raise HTTPException(429, "Too many tries just now. Wait a minute.")
+        raise HTTPException(429, sorry)
     calls.append(now)
+
+
+def visitor(request):
+    """The address the Sprite's proxy saw, so one visitor can't use up everyone's share."""
+    forwarded = request.headers.get("x-forwarded-for", "").split(",")[-1].strip()
+    return request.headers.get("fly-client-ip") or forwarded or "someone"
 
 
 def fingerprint(secret):
