@@ -36,7 +36,7 @@ Built for [Fly.io Hack-mas 2026](https://fly.io/hackmas).
 
 No death is staged. A tombstone is only written after a failed health check and a completed restore. No answer is staged either: the prompt forbids writing an answer into the code, and a skill is rejected if its code contains the result it returned. Results under 5 characters, such as 42, are too short to check this way.
 
-Each kind of skill grows a different part: **eyes** read the web, **arms** work with files, the **antenna** is for alerts, **ears** for anything about sound, the **tail** for numbers and **wings** for automation. Until it learns to read the web, it is blind.
+Each kind of skill grows a different part: **glasses** read the web, **arms** work with files, the **antenna** is for alerts, **ears** for anything about sound, the **tail** for numbers and **wings** for automation.
 
 ## Architecture
 

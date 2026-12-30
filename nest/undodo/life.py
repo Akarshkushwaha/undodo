@@ -131,7 +131,7 @@ def _risk(say, ask_id, request, plan, lessons):
     if outcome == "success":
         record.update(outcome="success", lesson=f"This worked: {plan['approach']}")
         memory.write(record, memory_id)
-        say("grow", f"It works! I grew {_grown(plan['body_part'])}.", body_part=plan["body_part"], skill=plan["name"])
+        say("grow", f"It works! I {_grown(plan['body_part'])}.", body_part=plan["body_part"], skill=plan["name"])
         try:
             _save_body(say, ask_id)  # So a later recovery can't lose the new skill.
         except Exception as error:
@@ -244,11 +244,13 @@ def _make_sure_body_is_alive(ask_id):
 
 
 def _grown(part):
-    """"a tail", "an antenna", "eyes", or "another tail" and "more eyes" the next time."""
+    """"grew a tail" or "got glasses", and "grew another tail" or "polished my glasses" the next time."""
     already = any(s["body_part"] == part for s in store.read_note("skills", []))
+    if part == "glasses":
+        return "polished my glasses" if already else "got glasses"
     if part in ("tail", "antenna"):
-        return f"another {part}" if already else f"{'an' if part == 'antenna' else 'a'} {part}"
-    return f"more {part}" if already else part
+        return f"grew another {part}" if already else f"grew {'an' if part == 'antenna' else 'a'} {part}"
+    return f"grew more {part}" if already else f"grew {part}"
 
 
 def _free_name(name, taken):

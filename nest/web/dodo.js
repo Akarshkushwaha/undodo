@@ -159,9 +159,6 @@ const POSES = {
 };
 POSES.hatching = POSES.shake;
 
-// Where extra eyes get sewn on, once the first skill that reads the web has opened the big pair.
-const SPARE_EYES = [[0.02, 3.02, 0.98, 0.2], [-0.98, 1.62, 0.92, 0.17], [1.02, 1.35, 0.95, 0.16]];
-
 export class Dodo extends T.Group {
   constructor(sharp) {
     super();
@@ -215,7 +212,7 @@ export class Dodo extends T.Group {
 
   makeFace() {
     this.face = group();
-    this.bigEyes = SIDES.map((side) => this.eye(0.43, true).translateX(side * 0.45).translateY(2.42).translateZ(1.0));
+    this.bigEyes = SIDES.map((side) => this.eye(0.43).translateX(side * 0.45).translateY(2.42).translateZ(1.0));
     this.face.add(...this.bigEyes);
     const horn = gloss("#ffffff", { vertexColors: true, roughness: 0.22 });
     this.upper = mesh(beakShape(1.36, 0.42, 0.44, 0.62, true), horn, { at: [0, 1.9, 0.92] });
@@ -230,7 +227,7 @@ export class Dodo extends T.Group {
   }
 
   /** A shiny eyeball that rolls inside cloth lids. */
-  eye(size, lidded) {
+  eye(size) {
     const pupil = mesh(new T.SphereGeometry(size * 1.012, 40, 20, 0, Math.PI * 2, 0, 0.66).rotateX(Math.PI / 2), gloss("#0f1020", { roughness: 0.08 }));
     const roll = group(mesh(ball, gloss("#ffffff", { roughness: 0.1 }), { size }), pupil);
     const shine = new T.MeshBasicMaterial({ color: "#ffffff" });
@@ -239,14 +236,12 @@ export class Dodo extends T.Group {
     const cross = group(...[0.78, -0.78].map((turn) => mesh(new T.CapsuleGeometry(size * 0.1, size * 0.95, 4, 12), felt(DYE.ink), { at: [0, 0, size * 0.99], turn: [0, 0, turn] })));
     cross.visible = false;
     eye.add(cross);
-    if (lidded) {
-      const cap = new T.SphereGeometry(size * 1.09, 48, 24, 0, Math.PI * 2, 0, Math.PI * 0.52);
-      const skin = (this.lidSkin ??= Object.assign(clothOf("teal", 9, 4), { side: T.DoubleSide, bumpScale: 2 }));
-      const hem = new T.TorusGeometry(size * 1.09, size * 0.045, 10, 60).rotateX(Math.PI / 2);
-      const thread = felt("#fff4df");
-      eye.userData.lids = [group(mesh(cap, skin), mesh(hem, thread)), group(mesh(cap, skin), mesh(hem, thread))];
-      eye.add(...eye.userData.lids);
-    }
+    const cap = new T.SphereGeometry(size * 1.09, 48, 24, 0, Math.PI * 2, 0, Math.PI * 0.52);
+    const skin = (this.lidSkin ??= Object.assign(clothOf("teal", 9, 4), { side: T.DoubleSide, bumpScale: 2 }));
+    const hem = new T.TorusGeometry(size * 1.09, size * 0.045, 10, 60).rotateX(Math.PI / 2);
+    const thread = felt("#fff4df");
+    eye.userData.lids = [group(mesh(cap, skin), mesh(hem, thread)), group(mesh(cap, skin), mesh(hem, thread))];
+    eye.add(...eye.userData.lids);
     Object.assign(eye.userData, { roll, pupil, cross, shines, x: 0, y: 0 });
     this.eyes.push(eye);
     return eye;
@@ -283,9 +278,12 @@ export class Dodo extends T.Group {
 
   // Each function sews on the nth copy of a part.
   part(kind, n) {
-    if (kind === "eyes") {
-      const [x, y, z, size] = SPARE_EYES[n - 1] ?? SPARE_EYES[0];
-      return n ? group(this.eye(size, false).translateX(x).translateY(y).translateZ(z)) : group();
+    if (kind === "glasses") {
+      const frame = gloss(DYE.red), rim = new T.TorusGeometry(0.47, 0.055, 16, 60);
+      const made = group(...SIDES.map((side) => mesh(rim, frame, { at: [side * 0.49, 0, 0] })),
+        ...SIDES.map((side) => mesh(new T.CapsuleGeometry(0.04, 0.55, 6, 12), frame, { at: [side * 1.02, 0.06, -0.28], turn: [Math.PI / 2, 0, side * 0.2] })));
+      made.position.set(0, 2.42, 1.36);
+      return made;
     }
     if (kind === "antenna") {
       const coil = Array.from({ length: 70 }, (_, i) => [Math.cos(i * 0.6) * 0.075, i * 0.0125, wave(i * 0.6) * 0.075]);
@@ -352,13 +350,11 @@ export class Dodo extends T.Group {
     this.egg.visible = !hatched;
     if (!hatched && !this.egg.children.length) this.makeEgg();
     this.body.visible = hatched;
-    for (const kind of ["eyes", "antenna", "ears", "arms", "wings", "tail"]) {
+    for (const kind of ["glasses", "antenna", "ears", "arms", "wings", "tail"]) {
       const list = (this.have[kind] ??= []);
-      const want = Math.min(skills.filter((skill) => skill.body_part === kind).length, 4);
+      const want = Math.min(skills.filter((skill) => skill.body_part === kind).length, kind === "glasses" ? 1 : 4);
       while (list.length > want) {
-        const gone = list.pop();
-        gone.removeFromParent();
-        this.eyes = this.eyes.filter((eye) => eye.parent !== gone);
+        list.pop().removeFromParent();
       }
       while (list.length < want) {
         const made = this.part(kind, list.length);
@@ -480,7 +476,6 @@ export class Dodo extends T.Group {
 
   /** Roll both eyeballs towards the target, each from where it sits, so it goes cross-eyed up close. */
   watch(dt, t, pose, dead) {
-    const blind = !this.have.eyes?.length;
     if (t > this.blinkAt) this.blinkAt = t + (Math.random() < 0.2 ? 0.25 : 1.6 + Math.random() * 3.4);
     const blink = this.blinkAt - t < 0.13 ? 1 : 0, from = new T.Vector3();
     for (const eye of this.eyes) {
@@ -490,10 +485,9 @@ export class Dodo extends T.Group {
       eye.userData.y = ease(eye.userData.y, Math.max(-0.62, Math.min(0.62, y)), 14, dt);
       roll.rotation.set(-eye.userData.y, eye.userData.x, 0);
       pupil.visible = !dead;
-      cross.visible = dead && !(blind && lids);
-      if (!lids) { eye.scale.y = blink && !dead ? 0.1 : 1; continue; }
-      const shut = blind || blink ? 1 : Math.max(-0.1, pose.lids - eye.userData.y * 0.25);
-      eye.userData.shut = ease(eye.userData.shut ?? 1, dead && !blind ? 0 : shut, 26, dt);
+      cross.visible = dead;
+      const shut = blink ? 1 : Math.max(-0.1, pose.lids - eye.userData.y * 0.25);
+      eye.userData.shut = ease(eye.userData.shut ?? 0.2, dead ? 0 : shut, 26, dt);
       lids[0].rotation.x = -1.12 + eye.userData.shut * 2.3;
       lids[1].rotation.x = Math.PI + 1.0 - Math.max(0, eye.userData.shut) * 0.62;
       for (const spot of shines) spot.visible = eye.userData.shut < 0.45;

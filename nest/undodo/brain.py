@@ -12,7 +12,7 @@ class BrainError(RuntimeError):
 
 
 PARTS = {
-    "eyes": "reads the web", "arms": "works with files", "antenna": "alerts and watching",
+    "glasses": "reads the web", "arms": "works with files", "antenna": "alerts and watching",
     "ears": "anything about sound", "tail": "data and numbers", "wings": "automation",
 }
 
@@ -136,10 +136,10 @@ Write one general, reusable skill that answers the request.
     plan["model"] = model
     if "?" not in plan["missing"]:  # Sometimes the model writes a filler such as "{}" or "none".
         plan["missing"] = ""
-    # Eyes are for reading the web, so let the code settle that, not the model.
+    # Glasses are for reading the web, so let the code settle that, not the model.
     if "urllib" in plan["main_py"]:
-        plan["body_part"] = "eyes"
-    elif plan["body_part"] == "eyes":
+        plan["body_part"] = "glasses"
+    elif plan["body_part"] == "glasses":
         plan["body_part"] = "tail"
     return plan
 

@@ -107,7 +107,7 @@ function drawPatches() {
       button.title = skill.description;
       button.disabled = document.body.classList.contains("busy");
       button.onclick = () => send(`/skills/${skill.name}/again`);
-      words.append(button, make("span", "source", `A skill that grew its ${skill.body_part}. Press to see it again.`));
+      words.append(button, make("span", "source", `A skill that earned it ${["tail", "antenna"].includes(skill.body_part) ? "its " : ""}${skill.body_part}. Press to see it again.`));
       item.append(patch(skillBand(skill)), words);
     } else {
       const link = make("a", "", `Life ${dead.number} died for this lesson.`);
