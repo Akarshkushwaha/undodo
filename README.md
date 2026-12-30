@@ -45,6 +45,7 @@ Each kind of skill grows a different part: **glasses** read the web, **arms** wo
 ```mermaid
 flowchart LR
   you([You]) -->|text or voice| nest
+  you -.->|keeper signs in| workos[WorkOS AuthKit] -.-> nest
 
   subgraph fly [Fly.io]
     subgraph nest [undodo-nest: the mind]
@@ -67,7 +68,7 @@ flowchart LR
 
 | Folder | What is in it |
 | --- | --- |
-| `nest/undodo/` | The mind. `life.py` is the main loop, `brain.py` holds the prompts, `memory.py` talks to Pinecone, `blackbox.py` keeps flight records in Box, `body.py` runs checkpoints and restores, `guard.py` decides who may do what |
+| `nest/undodo/` | The mind. `life.py` is the main loop, `brain.py` holds the prompts, `memory.py` talks to Pinecone, `blackbox.py` keeps flight records in Box, `body.py` runs checkpoints and restores, `login.py` signs the keeper in through WorkOS, `guard.py` decides who may do what |
 | `nest/web/` | The page. `dodo.js` builds the 3D dodo in code, `fabric.js` sews the quilt, `knit.js` turns words into stitches |
 | `body/` | The skill server, its launcher and its network policy |
 | `scripts/` | Setup and deploy |
@@ -124,7 +125,7 @@ Replace `personal` with your organization's name if you use another one.
    scripts/deploy_nest.sh personal
    ```
 
-4. Choose the keeper's passcode. Without one, nobody can ask for new skills.
+4. Choose the keeper's passcode. Without one, nobody can ask for new skills. To sign in instead of typing it, make a free WorkOS account, add `https://YOUR-NEST-ADDRESS/callback` under **Applications → Redirects**, and put the client ID and your address in `nest/config.json`. Then sign in on the page and type the passcode once. To undo the link, delete `/home/sprite/undodo-data/keeper-account` on the nest.
 
    ```sh
    scripts/set_passcode.sh personal
@@ -147,7 +148,7 @@ The body runs code that an AI wrote a second ago, so nothing in it is trusted.
 - **Hard limits.** 256 MB of memory, no swap, 20 seconds, 64 processes, 50 MB per file and 20,000 characters of output. The disk is read-only except for its own folder.
 - **It can't act on the outside world.** It can't send messages, log in, buy or delete anything.
 - **Data is not instructions.** Web pages, past lessons, black boxes and requests are marked as data in every prompt, and the page shows them as plain text.
-- **Visitors only watch.** They can open the graveyard and re-run a finished skill with its original input, 6 times a minute and about 20 times an hour in total. New skills need the passcode, which is stored only as a hash.
+- **Visitors only watch.** They can open the graveyard and re-run a finished skill with its original input, 6 times a minute and about 20 times an hour in total. New skills need the keeper, who signs in through [WorkOS](https://workos.com) AuthKit. The login uses PKCE, so no WorkOS key exists anywhere in the project. The keeper types a passcode once to link their account, and after that the passcode opens nothing. Undodo stores a WorkOS user id and hashes of the session and passcode, never an email.
 - **Spend limits** on both Sprites.
 
 ## Known limits

@@ -8,6 +8,8 @@
   "body_sprite": "undodo-body",
   "ears_model": "nova-3",
   "voice_model": "aura-2-aurora-en",
+  "workos_client_id": "client_01MB3ZEVG2AY422SBBEPF7A6X6",
+  "page_url": "https://undodo-nest-car2r.sprites.app",
   "max_injuries": 2,
   "max_deaths": 3
 }

@@ -38,12 +38,16 @@
             <button class="go">Ask</button>
           </div>
           <label class="check"><input type="checkbox" id="aloud" checked> Read answers aloud</label>
+          <button id="leave" type="button" hidden>Sign out</button>
         </form>
         <div id="visitor">
           <p>You're visiting. Poke it, spin it, or make it repeat anything it has learned.</p>
           <details>
             <summary>I'm its keeper</summary>
-            <form id="keeper" class="ask-row">
+            <p id="who"></p>
+            <a id="sign-in" class="go" href="/login">Sign in with WorkOS</a>
+            <button id="sign-out" type="button" hidden>Sign out</button>
+            <form id="keeper" class="ask-row" hidden>
               <input id="passcode" type="password" autocomplete="current-password" aria-label="Passcode" placeholder="Passcode" required>
               <button class="go">Unlock</button>
             </form>

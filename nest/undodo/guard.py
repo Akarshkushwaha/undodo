@@ -1,4 +1,4 @@
-"""Who may do what. Anyone can watch; only the keeper, who knows the passcode, can ask for new skills."""
+"""Who may do what. Anyone can watch; only the keeper can ask for new skills."""
 import hashlib
 import hmac
 import secrets
@@ -8,10 +8,13 @@ from pathlib import Path
 
 from fastapi import HTTPException
 
+from . import store
 from .config import DB_PATH
 
 DATA = Path(DB_PATH).parent
 PASSCODE_HASH = DATA / "passcode.sha256"  # Written by scripts/set_passcode.sh.
+KEEPER = DATA / "keeper-account"  # The WorkOS user id of the keeper. Delete it to go back to the passcode.
+SESSION = "__Host-session"
 LOCAL_KEY = DATA / "local-key"  # Lets scripts inside the nest ask without the passcode.
 
 DATA.mkdir(parents=True, exist_ok=True)
@@ -31,18 +34,49 @@ def limit(key, times, seconds):
     calls.append(now)
 
 
-def is_keeper(given):
-    if not given:
+def fingerprint(secret):
+    """Only hashes are stored, so reading the notebook doesn't let anyone in."""
+    return hashlib.sha256(secret.encode()).hexdigest()
+
+
+def signed_in(request):
+    """Who WorkOS says this browser is, or None."""
+    # Other sites can make a browser send its cookie along, so only our own page may use it.
+    if request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
+        return None
+    found = store.rows("SELECT person FROM sessions WHERE token_hash=? AND expires>?",
+                       fingerprint(request.cookies.get(SESSION, "")), time.time())
+    return found[0]["person"] if found else None
+
+
+def keeper_account():
+    return KEEPER.read_text().strip() if KEEPER.exists() else None
+
+
+def knows_passcode(request):
+    given = request.headers.get("x-passcode", "")
+    if not given or not PASSCODE_HASH.exists():  # No passcode set means nobody gets in.
         return False
-    if hmac.compare_digest(given.encode(), LOCAL_KEY.read_bytes()):
+    return hmac.compare_digest(fingerprint(given), PASSCODE_HASH.read_text().strip())
+
+
+def is_keeper(request):
+    if hmac.compare_digest(request.headers.get("x-passcode", "").encode(), LOCAL_KEY.read_bytes()):
         return True
-    if not PASSCODE_HASH.exists():  # No passcode set means nobody gets in.
-        return False
-    digest = hashlib.sha256(given.encode()).hexdigest()
-    return hmac.compare_digest(digest, PASSCODE_HASH.read_text().strip())
+    keeper = keeper_account()
+    # Once an account is linked, the passcode opens nothing. It can no longer be guessed.
+    return signed_in(request) == keeper if keeper else knows_passcode(request)
 
 
-def require_keeper(given):
-    if not is_keeper(given):
+def require_keeper(request):
+    if not is_keeper(request):
         limit("wrong passcode", 10, 60)
-        raise HTTPException(401, "That isn't the keeper's passcode.")
+        raise HTTPException(401, "Only its keeper can do that.")
+
+
+def link(request):
+    """The first time, the passcode proves that this account belongs to the keeper."""
+    person = signed_in(request)
+    if person and not keeper_account() and knows_passcode(request):
+        KEEPER.write_text(person)
+        KEEPER.chmod(0o600)

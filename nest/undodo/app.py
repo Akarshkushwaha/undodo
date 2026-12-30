@@ -5,13 +5,13 @@ import sys
 import threading
 import time
 
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import blackbox, guard, life, memory, store, voice
+from . import blackbox, guard, life, login, memory, store, voice
 from .config import ROOT
 
 NAP_AFTER = 300  # Seconds of quiet before a watcher is sent away, so the Sprite can sleep.
@@ -40,8 +40,8 @@ store.run("UPDATE asks SET status='error', answer='I was interrupted.' WHERE sta
 @app.middleware("http")
 async def safety_headers(request, call_next):
     # Refuse strangers before their message is read, so a giant one can't fill the memory.
-    if request.url.path == "/api/ask" and not guard.is_keeper(request.headers.get("x-passcode", "")):
-        response = JSONResponse({"detail": "That isn't the keeper's passcode."}, 401)
+    if request.url.path == "/api/ask" and not guard.is_keeper(request):
+        response = JSONResponse({"detail": "Only its keeper can ask for new things."}, 401)
     else:
         response = await call_next(request)
     response.headers["Content-Security-Policy"] = (
@@ -70,9 +70,9 @@ def start(request, again=None):
 
 
 @app.post("/api/ask")
-def ask(ask: Ask, x_passcode: str = Header("")):
+def ask(ask: Ask, request: Request):
     """Ask for anything. This can write new skills, so only the keeper may do it."""
-    guard.require_keeper(x_passcode)
+    guard.require_keeper(request)
     return start(ask.request.strip())
 
 
@@ -92,15 +92,56 @@ def again(name: str, request: Request):
 
 
 @app.post("/api/keeper")
-def keeper(x_passcode: str = Header("")):
-    guard.require_keeper(x_passcode)
+def keeper(request: Request):
+    """Check the passcode. If the visitor is also signed in, this links their account for good."""
+    guard.require_keeper(request)
+    guard.link(request)
     return {"ok": True}
 
 
+@app.get("/api/me")
+def me(request: Request):
+    """Tells the page which way in to show."""
+    return {"keeper": guard.is_keeper(request), "signed_in": bool(guard.signed_in(request)),
+            "linked": bool(guard.keeper_account())}
+
+
+COOKIE = {"path": "/", "httponly": True, "secure": True, "samesite": "lax"}
+
+
+@app.get("/login")
+def log_in():
+    guard.limit("login", 30, 60)
+    where, remember = login.start()
+    response = RedirectResponse(where, 303)
+    response.set_cookie("__Host-login", remember, max_age=600, **COOKIE)
+    return response
+
+
+@app.get("/callback")
+def callback(request: Request, code: str = "", state: str = ""):
+    """WorkOS sends the browser back here with a one-time code."""
+    guard.limit("login", 30, 60)
+    token = login.finish(code, state, request.cookies.get("__Host-login"))
+    response = RedirectResponse("/?signed-in" if token else "/?sign-in-failed", 303)
+    response.delete_cookie("__Host-login", **COOKIE)
+    if token:
+        response.set_cookie(guard.SESSION, token, max_age=login.STAYS, **COOKIE)
+    return response
+
+
+@app.post("/api/logout")
+def log_out(request: Request):
+    store.run("DELETE FROM sessions WHERE token_hash=?", guard.fingerprint(request.cookies.get(guard.SESSION, "")))
+    response = JSONResponse({"ok": True})
+    response.delete_cookie(guard.SESSION, **COOKIE)
+    return response
+
+
 @app.post("/api/hear")
-async def hear(request: Request, x_passcode: str = Header("")):
+async def hear(request: Request):
     """Turn a recording into text. The page then sends the text like any other request."""
-    guard.require_keeper(x_passcode)
+    guard.require_keeper(request)
     kind = request.headers.get("content-type", "")
     audio = bytearray()
     async for chunk in request.stream():

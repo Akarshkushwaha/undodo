@@ -291,18 +291,37 @@ $("ask").onsubmit = async (submit) => {
   }
 };
 
-async function unlock() {
-  await api("/keeper", { method: "POST" });
-  $("ask").hidden = false;
-  $("visitor").hidden = true;
+/** Show the way in that fits: ask, sign in, or type the passcode once to link the account. */
+async function whoAmI() {
+  let me = await api("/me");
+  if (me.keeper && me.signed_in && !me.linked) { // This browser already knows the passcode, so link right away.
+    await api("/keeper", { method: "POST" });
+    me = await api("/me");
+  }
+  if (me.linked) localStorage.removeItem("passcode"); // It opens nothing any more.
+  $("ask").hidden = !me.keeper;
+  $("visitor").hidden = me.keeper;
+  $("leave").hidden = $("sign-out").hidden = !me.signed_in;
+  $("sign-in").hidden = me.signed_in;
+  $("keeper").hidden = me.linked;
+  $("who").textContent = !me.signed_in ? (me.linked ? "" : "Sign in, or use the passcode.")
+    : me.linked ? "You're signed in, but Undodo only listens to its keeper."
+      : "You're signed in. Type the passcode once, and only this account will be its keeper.";
+  return me;
 }
+
+$("leave").onclick = $("sign-out").onclick = async () => {
+  await api("/logout", { method: "POST" });
+  await whoAmI();
+};
 
 $("keeper").onsubmit = async (submit) => {
   submit.preventDefault();
   passcode = $("passcode").value;
   try {
-    await unlock();
+    await api("/keeper", { method: "POST" });
     localStorage.setItem("passcode", passcode);
+    await whoAmI();
     complain("");
   } catch (error) {
     complain(error.message);
@@ -372,5 +391,8 @@ lastEvent = events.at(-1)?.id ?? 0;
 say(!latest ? "…" : working ? events.at(-1)?.text ?? "…" : latest.answer);
 if (!latest) $("feed").append(make("li", "none", "Silence. It's an egg."));
 if (working) { busy(true); feel(STEPS[events.at(-1)?.kind]?.mood ?? "think"); }
-if (passcode) unlock().catch(() => {});
+const me = await whoAmI().catch(() => null);
+if (location.search === "?sign-in-failed") complain("That sign-in didn't work. Try again.");
+if (location.search === "?signed-in" && !me?.keeper) $("visitor").querySelector("details").open = true;
+if (location.search) history.replaceState(null, "", "/");
 if (!document.hidden) watch();
