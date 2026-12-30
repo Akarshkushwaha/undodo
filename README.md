@@ -16,7 +16,7 @@ The body forgets. The memory doesn't. Every death leaves a lesson in Pinecone, o
 
 It can't fly, but it has a black box. Every death also sends a full flight record to Box: each step, the cause and the exact code that crashed. The next life opens it before writing new code, and visitors can open it from the tombstone.
 
-Every skill becomes a small knitted picture of its kind, and every lesson it died for becomes a pattern made from its own words. The newest 14 are sewn onto its tummy. The wiser it gets, the uglier it gets.
+Every skill becomes a small knitted picture of its kind, and every lesson it died for becomes a pattern made from its own words. The newest 14 are sewn onto its tummy. The more it crashes, the smarter it gets.
 
 Built for [Fly.io Hack-mas 2026](https://fly.io/hackmas).
 
