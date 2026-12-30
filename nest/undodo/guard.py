@@ -27,7 +27,7 @@ def limit(key, times, seconds):
     while calls and now - calls[0] > seconds:
         calls.popleft()
     if len(calls) >= times:
-        raise HTTPException(429, "Too many tries. Wait a minute.")
+        raise HTTPException(429, "Too many tries just now. Wait a minute.")
     calls.append(now)
 
 

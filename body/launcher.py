@@ -49,7 +49,7 @@ def main():
     command += [f"--property={key}={value}" for key, value in LIMITS.items()]
     # An egress policy re-signs HTTPS, so Python needs the Sprite's certificates.
     command += [f"--setenv={k}={os.environ[k]}" for k in ("SSL_CERT_FILE",) if k in os.environ]
-    command += ["/usr/bin/python3", "/opt/undodo/server.py"]
+    command += ["/usr/bin/python3", "-I", "/opt/undodo/server.py"]  # -I ignores start-up files a skill may have left
     started = time.time()
     subprocess.run(command)
 

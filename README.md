@@ -10,11 +10,11 @@
 
 *A real recording on the live Sprites, played at 1.5× speed. Waiting time and one question in between are cut. The times in the panel are the real ones.*
 
-Undodo starts as an egg that can do nothing. Ask it for something and it writes a skill in Python, tests it and runs it inside its own body. If the skill works, Undodo grows a body part. If the skill kills it, Undodo really dies: the Linux kernel ends the process, the body fails its health check, and a [Fly.io Sprite](https://fly.io/sprites) checkpoint brings it back.
+Undodo starts as an egg that can do nothing. Ask it for something and it writes a skill in Python, tests it and runs it inside its own body. If the skill works, Undodo grows a body part. If the skill kills it, Undodo really dies: its process is killed or hangs, the body fails its health check, and a [Fly.io Sprite](https://fly.io/sprites) checkpoint brings it back.
 
 The body forgets. The memory doesn't. Every death leaves a lesson in Pinecone, outside the body, and the next life reads it before trying again.
 
-Every skill and lesson is also knitted into a patch, from its own words, and sewn onto its tummy. The wiser it gets, the uglier it gets.
+Every skill becomes a small knitted picture of its kind, and every lesson it died for becomes a pattern made from its own words. The newest 14 are sewn onto its tummy. The wiser it gets, the uglier it gets.
 
 Built for [Fly.io Hack-mas 2026](https://fly.io/hackmas).
 
@@ -32,9 +32,9 @@ Built for [Fly.io Hack-mas 2026](https://fly.io/hackmas).
 | --- | --- | --- |
 | **It worked** | The body is healthy and the answer matches the question asked | A body part grows and the lesson is saved |
 | **It got hurt** | The skill failed, but the body is still healthy | A lesson is saved and it tries again, up to 3 times in one life |
-| **It died** | The body failed its health check | The cause is read from systemd, a lesson is written, the body is restored from the checkpoint and a tombstone goes up. It gives up after 3 deaths on one request |
+| **It died** | The body failed its health check | The cause is read from systemd or the health check, a lesson is written, the body is restored from the checkpoint and a tombstone goes up. It gives up after 3 deaths on one request |
 
-No death is staged. A tombstone is only written after a failed health check and a completed restore. No answer is staged either: a skill with its own answer written into the code is rejected.
+No death is staged. A tombstone is only written after a failed health check and a completed restore. No answer is staged either: the prompt forbids writing an answer into the code, and a skill is rejected if its code contains the result it returned. Results under 5 characters, such as 42, are too short to check this way.
 
 Each kind of skill grows a different part: **eyes** read the web, **arms** work with files, the **antenna** is for alerts, **ears** for anything about sound, the **tail** for numbers and **wings** for automation. Until it learns to read the web, it is blind.
 
@@ -91,7 +91,7 @@ Only the nest can use these. Each one is limited to Sprites whose name starts wi
 
 ## Set it up from zero
 
-You need a [Fly.io](https://fly.io) account with Sprites 2, the [`fly` command](https://fly.io/docs/flyctl/install/), and free API keys from [Groq](https://console.groq.com/keys), [Pinecone](https://app.pinecone.io) and [Deepgram](https://console.deepgram.com). Two Sprites fit in Fly.io's Free plan.
+You need a [Fly.io](https://fly.io) account with Sprites 2, the [`fly` command](https://fly.io/docs/flyctl/install/), and free API keys from [Groq](https://console.groq.com/keys), [Pinecone](https://app.pinecone.io) and [Deepgram](https://console.deepgram.com). Two Sprites fit in Fly.io's Free plan, which gives your personal organization $5 of usage a month once you add a card. If it goes over $5 in total, Fly.io bills the whole month. Use `fly` version 0.5.34 or later.
 
 Replace `personal` with your organization's name if you use another one.
 
@@ -142,7 +142,7 @@ The body runs code that an AI wrote a second ago, so nothing in it is trusted.
 - **Hard limits.** 256 MB of memory, no swap, 20 seconds, 64 processes, 50 MB per file and 20,000 characters of output. The disk is read-only except for its own folder.
 - **It can't act on the outside world.** It can't send messages, log in, buy or delete anything.
 - **Data is not instructions.** Web pages, past lessons and requests are marked as data in every prompt, and the page shows them as plain text.
-- **Visitors only watch.** They can open the graveyard and re-run a finished skill with its original input, 6 times a minute in total. New skills need the passcode, which is stored only as a hash.
+- **Visitors only watch.** They can open the graveyard and re-run a finished skill with its original input, 6 times a minute and about 20 times an hour in total. New skills need the passcode, which is stored only as a hash.
 - **Spend limits** on both Sprites.
 
 ## Known limits
@@ -150,7 +150,9 @@ The body runs code that an AI wrote a second ago, so nothing in it is trusted.
 - **It can be wrong.** Undodo checks that an answer fits the question, not that it is true. During testing it once gave a confident wrong answer that its own small test had missed. It must now compare calculations with a second, simpler method, which makes this less likely but not impossible.
 - **The deadly demo question is chosen because it is risky.** The 10,000,000th term of the Recamán sequence needs more memory than the body has if you solve it the obvious way. Undodo isn't told that. Its prompt says only that nobody has told it what its body can survive. The prompts do contain general advice, such as preferring compact in-memory structures when it writes a lesson.
 - **It doesn't always recover.** Some runs die twice, and some give up.
-- **Free Groq limits** are 100 requests a day for each model. When they run out it can't learn anything new. Re-running finished skills doesn't use Groq.
+- **Free Groq limits** are 100 requests a day for each model. When they run out it can't learn anything new. Re-running a finished skill doesn't use Groq unless it kills the body, because then Groq writes the lesson. Groq also limits tokens, which can run out first.
+- **It has a small monthly budget:** $2.50 for the nest and $1.50 for the body. If the nest runs out, the page is unavailable until the keeper raises the limit or a new month starts (UTC). If the body runs out, you can look around but not run skills.
+- **Skills share one process and one folder,** so a badly behaved skill can change the others.
 - **One request at a time.** Everyone watches the same dodo.
 - **Skills use Python's standard library only.**
 - **Speech recognition** mishears unusual words such as "Recamán".

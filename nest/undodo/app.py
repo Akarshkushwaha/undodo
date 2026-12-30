@@ -7,7 +7,7 @@ import time
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -16,20 +16,34 @@ from .config import ROOT
 
 NAP_AFTER = 300  # Seconds of quiet before a watcher is sent away, so the Sprite can sleep.
 MAX_AUDIO = 3_000_000
+RUNS_PER_HOUR = 20
 MAX_WATCHERS = 200  # Later visitors still get the page, just not the live stream.
 watchers = set()
 
 app = FastAPI(title="Undodo", docs_url=None, redoc_url=None, openapi_url=None)
-app.add_middleware(GZipMiddleware, minimum_size=2000)  # Phones download a quarter of the 3D code this way.
-memory.ensure_index()
-life.remember_skills()
+app.add_middleware(GZipMiddleware, minimum_size=2000, compresslevel=5)  # Phones download a quarter of the 3D code this way.
+
+
+def wake_up():
+    """Runs beside the server, so the page still opens when Pinecone or the body is unreachable."""
+    life.remember_skills()
+    memory.ensure_index()
+
+
+threading.Thread(target=wake_up, daemon=True).start()
 # A request cut off by a restart can never finish, so say so.
+for cut in store.rows("SELECT id FROM asks WHERE status='working'"):
+    store.event(cut["id"], "error", "I was interrupted.")
 store.run("UPDATE asks SET status='error', answer='I was interrupted.' WHERE status='working'")
 
 
 @app.middleware("http")
 async def safety_headers(request, call_next):
-    response = await call_next(request)
+    # Refuse strangers before their message is read, so a giant one can't fill the memory.
+    if request.url.path == "/api/ask" and not guard.is_keeper(request.headers.get("x-passcode", "")):
+        response = JSONResponse({"detail": "That isn't the keeper's passcode."}, 401)
+    else:
+        response = await call_next(request)
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; media-src 'self' blob:; img-src 'self' data:; frame-ancestors 'none'")
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -68,6 +82,11 @@ def again(name: str, request: Request):
     skill = next((s for s in store.read_note("skills", []) if s["name"] == name), None)
     if not skill:
         raise HTTPException(404, "Undodo doesn't know that skill.")
+    if life.one_at_a_time.locked():
+        raise HTTPException(409, "Undodo is busy. Watch it finish first.")
+    # Each run costs a little money, so an hour holds only so many.
+    if store.rows("SELECT COUNT(*) AS n FROM asks WHERE asked > ?", time.time() - 3600)[0]["n"] >= RUNS_PER_HOUR:
+        raise HTTPException(429, "Undodo is tired. Try again within the hour.")
     guard.limit("again", 6, 60)
     return start(skill["example_request"], again=skill)
 
@@ -110,7 +129,6 @@ def get_voice(ask_id: int):
     found = get_ask(ask_id)
     if found["status"] not in ("done", "gave_up"):
         raise HTTPException(404)
-    guard.limit("voice", 20, 60)
     try:
         return FileResponse(voice.speak(found["answer"]), media_type="audio/mpeg")
     except RuntimeError as error:

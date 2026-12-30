@@ -224,10 +224,12 @@ async function send(path, options) {
   try {
     if (!stream) watch();
     myAsk = (await api(path, { method: "POST", ...options })).id;
+    $("bubble").scrollIntoView({ block: "center" }); // The skill buttons are far below the dodo.
     return true;
   } catch (error) {
     busy(false);
     complain(error.message);
+    $("notice").scrollIntoView({ block: "center" });
   }
 }
 
@@ -239,7 +241,14 @@ function watch() {
   stream = new EventSource(`/api/events?after=${lastEvent}`);
   stream.onmessage = (message) => {
     const event = JSON.parse(message.data);
-    queue = queue.then(() => live(event)).catch(console.error);
+    queue = queue.then(() => live(event)).catch((error) => { console.error(error); busy(false); });
+  };
+  // The browser retries a dropped stream by itself, but gives up for good on an error reply.
+  stream.onerror = () => {
+    if (stream?.readyState !== EventSource.CLOSED) return;
+    unwatch();
+    busy(false);
+    $("wake").hidden = false;
   };
   stream.addEventListener("nap", () => {
     unwatch();
@@ -337,7 +346,10 @@ function listening(on) {
 
 // ---- Start ---------------------------------------------------------------
 
-const { events, latest } = await refresh();
+const { events, latest } = await refresh().catch((error) => {
+  complain("Undodo is waking up. Reload the page in a moment.");
+  throw error;
+});
 state.latest = latest;
 hatched = Boolean(latest);
 drawAll();
@@ -347,5 +359,5 @@ lastEvent = events.at(-1)?.id ?? 0;
 say(!latest ? "…" : working ? events.at(-1)?.text ?? "…" : latest.answer);
 if (!latest) $("feed").append(make("li", "none", "Silence. It's an egg."));
 if (working) { busy(true); feel(STEPS[events.at(-1)?.kind]?.mood ?? "think"); }
-if (passcode) unlock().catch(() => localStorage.removeItem("passcode"));
+if (passcode) unlock().catch(() => {});
 if (!document.hidden) watch();

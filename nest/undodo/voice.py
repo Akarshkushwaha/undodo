@@ -6,6 +6,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlencode
 
+from . import guard
 from .config import CONFIG, DB_PATH
 from .http import connector
 
@@ -38,6 +39,7 @@ def speak(text):
     VOICES.mkdir(parents=True, exist_ok=True)
     path = VOICES / f"{hashlib.sha256(text.encode()).hexdigest()[:24]}.mp3"
     if not path.exists():
+        guard.limit("voice", 20, 60)
         path.write_bytes(_deepgram("/v1/speak", {"model": CONFIG["voice_model"]},
                                    json.dumps({"text": text}).encode(), "application/json"))
     return path

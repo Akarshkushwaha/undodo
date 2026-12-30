@@ -25,7 +25,10 @@ def handle(ask_id, request, again=None):
                 "My brain has run out of free thinking for now. Ask me again later." if isinstance(error, brain.BrainError)
                 else "Something outside my body broke, so I couldn't finish. Ask me again.")
             store.event(ask_id, "error", answer)
-            _make_sure_body_is_alive(ask_id)
+            try:
+                _make_sure_body_is_alive(ask_id)
+            except Exception as worse:  # The request must still be closed, or the page stays busy forever.
+                print(f"could not revive the body: {worse}", file=sys.stderr, flush=True)
         finally:
             remember_skills()
             subprocess.run(["sprite-env", "keep-awake", "--release"], capture_output=True)
@@ -36,15 +39,18 @@ def handle(ask_id, request, again=None):
 def remember_skills():
     """Keep a copy of the skill list, so opening the page never has to wake the body."""
     try:
-        store.note("skills", body.skills())
-    except body.BodyError:
-        pass
+        usable = {"name", "description", "approach", "example_request", "example_input"}
+        store.note("skills", [s for s in body.skills() if s.get("body_part") in brain.PARTS and usable <= s.keys()])
+    except Exception as error:  # Skills can write to that list, so it may hold anything.
+        print(f"could not read the skills: {error}", file=sys.stderr, flush=True)
 
 
 def _do_again(ask_id, request, skill):
     """Visitors may re-run a finished skill, but only with the input it already handled."""
     say = lambda kind, text, **data: store.event(ask_id, kind, text, **data)
     say("hear", f"A visitor asked again: {request}")
+    if not body.alive()[0]:
+        raise body.BodyError("my body was already unwell before I started")
     outcome, answer = _use_known_skill(say, ask_id, request, skill, skill["example_input"], verify=False)
     if outcome == "success":
         return "done", answer
@@ -104,6 +110,13 @@ def _live(ask_id, request):
                 return "gave_up", f"I died {deaths} times trying and couldn't do it. Last cause: {result}"
 
 
+def _save_body(say, ask_id):
+    """Checkpoint the body, and write it down, because recovery uses the newest one written down."""
+    checkpoint = f"ask{ask_id}-{int(time.time() * 1000)}"
+    say("checkpoint", f"I saved my body in {body.checkpoint(checkpoint)} s.", checkpoint=checkpoint)
+    return checkpoint
+
+
 def _risk(say, ask_id, request, plan, lessons):
     """Diary first, then checkpoint, then try. Returns (outcome, result, lesson)."""
     life = store.current_life()
@@ -112,14 +125,17 @@ def _risk(say, ask_id, request, plan, lessons):
     memory_id = memory.write(record)
     say("diary", "Before any risk, I wrote down what I'm about to try.")
 
-    checkpoint = f"ask{ask_id}-{int(time.time() * 1000)}"
-    say("checkpoint", f"I saved my body in {body.checkpoint(checkpoint)} s.", checkpoint=checkpoint)
+    checkpoint = _save_body(say, ask_id)
 
     outcome, result = _attempt(say, request, plan, life)
     if outcome == "success":
         record.update(outcome="success", lesson=f"This worked: {plan['approach']}")
         memory.write(record, memory_id)
         say("grow", f"It works! I grew {_grown(plan['body_part'])}.", body_part=plan["body_part"], skill=plan["name"])
+        try:
+            _save_body(say, ask_id)  # So a later recovery can't lose the new skill.
+        except Exception as error:
+            print(f"could not save the new skill: {error}", file=sys.stderr, flush=True)
         say("answer", result)
         return outcome, result, record["lesson"]
 
@@ -160,7 +176,11 @@ def _attempt(say, request, plan, life):
     if len(value) >= 5 and value in plan["main_py"].replace("_", ""):
         return "injury", "I wrote the answer into my code instead of working it out. That's cheating."
     say("check", "Did I answer the right question?")
-    problem = brain.check(request, plan["input"], reply["result"])
+    try:
+        problem = brain.check(request, plan["input"], reply["result"])
+    except brain.BrainError:  # Never keep a skill that nobody checked.
+        body.post("/remove", {"name": plan["name"]})
+        raise
     if problem:
         return "injury", f"I answered the wrong question. {problem}"
     return "success", answer
@@ -190,8 +210,7 @@ def _use_known_skill(say, ask_id, request, skill, data, verify=True):
     """A known skill can still kill the body with a new input, so checkpoint first."""
     name = skill["name"]
     say("route", f"I already know how: {name}.", skill=name)
-    checkpoint = f"ask{ask_id}-{int(time.time() * 1000)}"
-    body.checkpoint(checkpoint)
+    checkpoint = _save_body(say, ask_id)
     status, reply = body.post("/run", {"name": name, "input": data})
     alive, said = body.alive()
     if alive and status == 200 and reply.get("ok"):
